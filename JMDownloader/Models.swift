@@ -183,6 +183,8 @@ struct Preferences: Codable, Equatable, Sendable {
     var appearance: String? = nil
     var themeColor: String? = nil
     var previewEnabled: Bool? = nil
+    var onlinePreviewEnabled: Bool? = nil
+    var thumbnailPreviewEnabled: Bool? = nil
     @discardableResult mutating func restoreRootDirectoryDefault() -> Bool {
         guard rootDirectoryDefaultRestored != true else { return false }
         storageRootBookmark = nil; directoryBookmark = nil

@@ -15,6 +15,20 @@ struct DeveloperSettingsView: View {
                 Text("开启后，顶部最左侧显示 PDF 预览。将 PDF 漫画放入“文件 → 我的 iPhone → JM downloader”的根目录，无需新建文件夹。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
+            Section {
+                Toggle("在线预览", isOn: Binding(get: { store.preferences.onlinePreviewEnabled == true }, set: { enabled in
+                    var preferences = store.preferences
+                    preferences.onlinePreviewEnabled = enabled
+                    store.savePreferences(preferences)
+                })).accessibilityIdentifier("enableOnlinePreview")
+            }
+            Section {
+                Toggle("缩略图预览", isOn: Binding(get: { store.preferences.thumbnailPreviewEnabled == true }, set: { enabled in
+                    var preferences = store.preferences
+                    preferences.thumbnailPreviewEnabled = enabled
+                    store.savePreferences(preferences)
+                })).accessibilityIdentifier("enableThumbnailPreview")
+            }
         }.navigationTitle("开发者功能")
     }
 }
@@ -126,7 +140,7 @@ struct PDFLibraryView: View {
                         Picker("排序", selection: $sort) { ForEach(PDFSort.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     } label: { Label("更多", systemImage: "ellipsis.circle") }
                 }.equatable()
-            }.padding(.horizontal, layout.sideInset)
+            }.tint(.primary).foregroundStyle(.primary).padding(.horizontal, layout.sideInset)
             if searchVisible {
                 TextField("漫画名、JM 号或 #标签", text: $query).textFieldStyle(.roundedBorder)
                     .focused($searchFocused).submitLabel(.search).onSubmit { searchFocused = false }
@@ -139,8 +153,8 @@ struct PDFLibraryView: View {
                         AppEmptyView(failure ?? (query.isEmpty ? "这里还没有 PDF" : "没有匹配的 PDF"), systemImage: "doc.richtext",
                             description: Text(query.isEmpty ? "将 PDF 放入软件文件根目录，无需新建文件夹。" : "标签搜索必须以 # 开头；无标签元数据的 PDF 可按漫画名或 JM 号搜索。"))
                     }
-                    ForEach(displayed) { file in
-                        pdfRow(file)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: store.preferences.thumbnailPreviewEnabled == true ? 3 : 1), spacing: 10) {
+                        ForEach(displayed) { file in pdfRow(file) }
                     }
                     Text("\(displayed.count) 个 PDF · 根目录").font(.caption).foregroundStyle(.secondary).padding(.vertical)
                 }.padding(.horizontal, layout.sideInset).padding(.bottom, 48)
@@ -170,6 +184,14 @@ struct PDFLibraryView: View {
     }
     private func pdfRow(_ file: LocalPDF) -> some View {
         Button { sheet = .reader(file) } label: {
+            if store.preferences.thumbnailPreviewEnabled == true {
+                VStack(spacing: 6) {
+                    PDFPageImage(url: file.url, index: 0, width: 360)
+                        .frame(height: max(100, (layout.cardWidth - 18) / 3 * 1.4)).clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    Text(file.title).font(.caption).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                }.padding(6).modifier(ComicCardStyle())
+            } else {
             HStack(spacing: 12) {
                 PDFPageImage(url: file.url, index: 0, width: 160).frame(width: 48, height: 68).clipped().clipShape(RoundedRectangle(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 6) {
@@ -181,6 +203,7 @@ struct PDFLibraryView: View {
                 Image(systemName: "chevron.right").font(.caption)
             }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
+            }
         }.buttonStyle(.plain)
             .opacity(library.isDisliked(file.id) ? 0.42 : 1)
             .accessibilityIdentifier("localPDF-" + file.url.lastPathComponent)

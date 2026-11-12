@@ -57,9 +57,9 @@ struct ContentView: View {
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { settings = true } label: {
-                        Image(systemName: "gearshape").foregroundStyle(navigation.configuration.preferences.accent)
+                        Image(systemName: "gearshape").foregroundStyle(.primary)
                     }
-                        .accessibilityLabel("设置").accessibilityIdentifier("settings")
+                        .tint(.primary).accessibilityLabel("设置").accessibilityIdentifier("settings")
                 }
             }
             .sheet(isPresented: $settings) { SettingsView(store: store) }
@@ -177,6 +177,7 @@ private struct LibraryModuleView: View {
         nonmutating set { pageState.deleteIDs = newValue }
     }
     @State private var previewComic: Comic?
+    @State private var onlineComic: Comic?
     @State private var downloadAnchor: String?
     @State private var pendingDownloads: [Comic] = []
     @State private var pendingResume: UUID?
@@ -216,14 +217,15 @@ private struct LibraryModuleView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            if tab == .downloads { queueControls.padding(.horizontal, layout.sideInset) }
-            else { toolsPane.padding(.horizontal, layout.sideInset) }
+            if tab == .downloads { queueControls.tint(.primary).foregroundStyle(.primary).padding(.horizontal, layout.sideInset) }
+            else { toolsPane.tint(.primary).foregroundStyle(.primary).padding(.horizontal, layout.sideInset) }
             if tab == .downloads { queuePane }
             else { libraryPane }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
             .scrollDismissesKeyboard(.interactively)
             .accessibilityHidden(!isActive)
             .sheet(item: $previewComic) { CoverPreview(comic: $0, preferences: store.preferences) }
+            .sheet(item: $onlineComic) { OnlineComicReader(store: store, comic: $0) }
             .onChangeCompat(of: isActive) { _, active in if !active { dismissTransientControls() } }
             .onChangeCompat(of: store.platform) { _, _ in resetPage() }
             .onChangeCompat(of: store.account) { _, _ in resetPage() }
@@ -274,7 +276,7 @@ private struct LibraryModuleView: View {
                     Text("搜索：" + submittedQuery).lineLimit(1).foregroundStyle(.secondary)
                     Spacer()
                     Button(tab == .recommendations ? "返回推荐" : "返回收藏") { exitSearch() }
-                        .buttonStyle(.plain).foregroundStyle(store.preferences.accent)
+                        .buttonStyle(.plain).foregroundStyle(.primary)
                         .fixedSize().contentShape(Rectangle())
                         .accessibilityIdentifier("exitComicSearch")
                 }.font(.caption)
@@ -294,9 +296,12 @@ private struct LibraryModuleView: View {
                     if displayed.isEmpty {
                         emptyLibrary
                     }
-                    ForEach(displayed) { comic in
-                        let key = DownloadCatalog.key(comic)
-                        comicRow(comic, isDownloaded: downloaded.contains(key), isRunning: running.contains(key))
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: store.preferences.thumbnailPreviewEnabled == true ? 3 : 1), spacing: 9) {
+                        ForEach(displayed) { comic in
+                            let key = DownloadCatalog.key(comic)
+                            if store.preferences.thumbnailPreviewEnabled == true { thumbnailCard(comic) }
+                            else { comicRow(comic, isDownloaded: downloaded.contains(key), isRunning: running.contains(key)) }
+                        }
                     }
                     if globalSearch && searchState.page > 0 {
                             Button("加载更多") { store.search(submittedQuery, page: searchState.page + 1, scope: searchScope) }.disabled(searchState.searching)
@@ -396,6 +401,20 @@ private struct LibraryModuleView: View {
             }
         }.frame(maxWidth: .infinity).padding(.vertical, 20)
     }
+    private func thumbnailCard(_ comic: Comic) -> some View {
+        Button { if mode != .none { toggle(comic.id) } else { previewComic = comic } } label: {
+            VStack(spacing: 6) {
+                CoverView(comic: comic, preferences: store.preferences)
+                    .frame(height: max(100, (layout.cardWidth - 18) / 3 * 1.4)).clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(alignment: .topTrailing) { if mode != .none { checkmark(comic.id).padding(4) } }
+                Text(comic.title).font(.caption).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(6).modifier(ComicCardStyle())
+        }.buttonStyle(.plain)
+            .opacity(tab == .recommendations && store.isPendingDislike(comic) ? 0.45 : 1)
+            .accessibilityIdentifier("comicCard-" + comic.id)
+            .contextMenu { comicMenu(comic, anchor: "library:" + DownloadCatalog.key(comic)) }
+    }
     private func comicRow(_ comic: Comic, isDownloaded: Bool, isRunning: Bool) -> some View {
         HStack(spacing: 10) {
             if mode != .none { checkmark(comic.id) }
@@ -434,11 +453,6 @@ private struct LibraryModuleView: View {
     private var queueControls: some View {
         VStack(spacing: 10) {
             HStack {
-                Label("漫画下载状态", systemImage: "arrow.down.to.line.compact").font(.headline)
-                Spacer()
-                Text("\(tasks.count) 个任务").font(.caption).foregroundStyle(.secondary)
-            }
-            HStack {
                 AppButton("全部开始", systemImage: "play.fill") { store.startAll() }.accessibilityIdentifier("startAll")
                 Spacer()
                 AppButton("全部暂停", systemImage: "pause.fill") { store.pauseAll() }.accessibilityIdentifier("pauseAll")
@@ -454,6 +468,11 @@ private struct LibraryModuleView: View {
                     .popover(isPresented: deletionBinding("queue"), attachmentAnchor: .rect(.bounds)) { cardActionContent }
                 }.equatable()
             }.font(.subheadline.weight(.medium))
+            HStack {
+                Label("漫画下载状态", systemImage: "arrow.down.to.line.compact").font(.headline)
+                Spacer()
+                Text("\(tasks.count) 个任务").font(.caption).foregroundStyle(.secondary)
+            }
             if mode != .none { selectionBar }
         }.padding(.vertical, 6)
     }
@@ -525,6 +544,9 @@ private struct LibraryModuleView: View {
         }
     }
     @ViewBuilder private func comicMenu(_ comic: Comic, anchor: String) -> some View {
+        if store.preferences.onlinePreviewEnabled == true && (tab == .favorites || tab == .recommendations) {
+            AppButton("在线预览", systemImage: "book") { onlineComic = comic }
+        }
         if tab == .favorites {
             if store.isHiddenFavorite(comic) {
                 AppButton("取消隐藏漫画", systemImage: "eye") { store.showFavorite(comic) }
@@ -705,7 +727,7 @@ private struct LogHistoryView: View {
     }
 }
 
-private struct ComicCardStyle: ViewModifier {
+struct ComicCardStyle: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     func body(content: Content) -> some View {
         content.background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
