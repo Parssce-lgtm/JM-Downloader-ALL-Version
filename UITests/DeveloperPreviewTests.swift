@@ -21,7 +21,7 @@ final class DeveloperPreviewTests: XCTestCase {
             XCTAssertTrue(toggle.waitForExistence(timeout: 5))
             if toggle.value as? String != "1" { toggle.tap() }
         }
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["BackButton"].tap()
         app.buttons["完成"].tap()
         tabs.buttons["漫画推荐"].tap()
         let a = app.buttons["comicCard-10002"]
