@@ -8,6 +8,8 @@ enum LibraryTab: String, CaseIterable { case preview = "PDF 预览", downloads =
 struct ContentView: View {
     let store: AppStore
     @ObservedObject var navigation: AppNavigationState
+    @Environment(\.colorScheme) private var colorScheme
+    private var settingsIconColor: Color { colorScheme == .dark ? .white : .black }
     @State private var settings = false
     @State private var logHistory = false
     @State private var tab: LibraryTab = .favorites
@@ -57,9 +59,12 @@ struct ContentView: View {
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { settings = true } label: {
-                        Image(systemName: "gearshape").foregroundStyle(.primary)
+                        Image(systemName: "gearshape")
+                            .symbolRenderingMode(.monochrome)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(settingsIconColor)
                     }
-                        .tint(.primary).accessibilityLabel("设置").accessibilityIdentifier("settings")
+                        .tint(settingsIconColor).accessibilityLabel("设置").accessibilityIdentifier("settings")
                 }
             }
             .sheet(isPresented: $settings) { SettingsView(store: store) }
