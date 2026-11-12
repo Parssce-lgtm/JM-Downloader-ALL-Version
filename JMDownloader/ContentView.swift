@@ -407,13 +407,14 @@ private struct LibraryModuleView: View {
         }.frame(maxWidth: .infinity).padding(.vertical, 20)
     }
     private func thumbnailCard(_ comic: Comic) -> some View {
-        Button { if mode != .none { toggle(comic.id) } else { previewComic = comic } } label: {
+        let coverWidth = max(1, (layout.cardWidth - 18) / 3 - 12)
+        return Button { if mode != .none { toggle(comic.id) } else { previewComic = comic } } label: {
             VStack(spacing: 6) {
                 CoverView(comic: comic, preferences: store.preferences)
-                    .frame(height: max(100, (layout.cardWidth - 18) / 3 * 1.4)).clipped()
+                    .frame(width: coverWidth, height: max(100, coverWidth * 1.4)).clipped()
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(alignment: .topTrailing) { if mode != .none { checkmark(comic.id).padding(4) } }
-                Text(comic.title).font(.caption).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                Text(comic.title).font(.caption).lineLimit(1).frame(width: coverWidth, alignment: .leading)
             }.padding(6).modifier(ComicCardStyle())
         }.buttonStyle(.plain)
             .opacity(tab == .recommendations && store.isPendingDislike(comic) ? 0.45 : 1)

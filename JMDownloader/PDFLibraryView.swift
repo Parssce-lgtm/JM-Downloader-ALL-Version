@@ -183,13 +183,14 @@ struct PDFLibraryView: View {
             }
     }
     private func pdfRow(_ file: LocalPDF) -> some View {
-        Button { sheet = .reader(file) } label: {
+        let coverWidth = max(1, (layout.cardWidth - 18) / 3 - 12)
+        return Button { sheet = .reader(file) } label: {
             if store.preferences.thumbnailPreviewEnabled == true {
                 VStack(spacing: 6) {
                     PDFPageImage(url: file.url, index: 0, width: 360)
-                        .frame(height: max(100, (layout.cardWidth - 18) / 3 * 1.4)).clipped()
+                        .frame(width: coverWidth, height: max(100, coverWidth * 1.4)).clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 12))
-                    Text(file.title).font(.caption).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(file.title).font(.caption).lineLimit(1).frame(width: coverWidth, alignment: .leading)
                 }.padding(6).modifier(ComicCardStyle())
             } else {
             HStack(spacing: 12) {
