@@ -221,7 +221,7 @@ private struct LibraryModuleView: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             if tab == .downloads { queueControls.tint(.primary).foregroundStyle(.primary).padding(.horizontal, layout.sideInset) }
             else { toolsPane.tint(.primary).foregroundStyle(.primary).padding(.horizontal, layout.sideInset) }
             if tab == .downloads { queuePane }
@@ -262,19 +262,10 @@ private struct LibraryModuleView: View {
         VStack(spacing: 8) {
             controls
             if showSearch {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("漫画名、#标签或标签A+标签B", text: $pageState.query).submitLabel(.search)
-                        .focused($searchFocused).accessibilityIdentifier("comicSearchField")
-                        .task { searchFocused = true }
-                        .onSubmit { submitSearch() }
-                    if !query.isEmpty {
-                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                            .accessibilityLabel("清除搜索")
-                    }
-                    Button("搜索") { submitSearch() }.disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityIdentifier("submitComicSearch")
-                }.font(.subheadline).padding(10).background(.background, in: RoundedRectangle(cornerRadius: 12))
+                LibrarySearchField(prompt: "漫画名、#标签或标签A+标签B", query: $pageState.query,
+                                   focused: $searchFocused, fieldID: "comicSearchField",
+                                   submitID: "submitComicSearch", submit: submitSearch)
+                    .task { searchFocused = true }
             }
             if globalSearch {
                 HStack {
@@ -320,6 +311,7 @@ private struct LibraryModuleView: View {
             }
             .accessibilityIdentifier("libraryScroll-" + tab.rawValue)
             .scrollIndicators(.hidden)
+            .libraryTopFade(12)
             .appHideBottomEdgeEffect()
             .onChangeCompat(of: pageState.scrollToTopRequest) { _, _ in
                 withAnimation(.appTransition) { reader.scrollTo("libraryTop", anchor: .top) }
@@ -380,7 +372,7 @@ private struct LibraryModuleView: View {
             }.equatable()
 
         }.font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-            .frame(minHeight: 36)
+            .frame(minHeight: 32)
     }
     private var selectionBar: some View {
         HStack {
@@ -499,7 +491,7 @@ private struct LibraryModuleView: View {
                 Text("\(tasks.count) 个任务").font(.caption).foregroundStyle(.secondary)
             }
             if mode != .none { selectionBar }
-        }.padding(.vertical, 6)
+        }.padding(.vertical, 3)
     }
     private var queuePane: some View {
         let displayed = tasks
@@ -516,8 +508,8 @@ private struct LibraryModuleView: View {
                         }.frame(maxWidth: .infinity).padding(.vertical, 30)
                     }
                     ForEach(displayed) { job in jobRow(job) }
-                }.padding(.horizontal, layout.sideInset).padding(.bottom, 100 + bottomInset)
-            }.scrollIndicators(.hidden).appHideBottomEdgeEffect()
+                }.padding(.top, 6).padding(.horizontal, layout.sideInset).padding(.bottom, 100 + bottomInset)
+            }.scrollIndicators(.hidden).libraryTopFade(12).appHideBottomEdgeEffect()
                 .onChangeCompat(of: pageState.scrollToTopRequest) { _, _ in
                     withAnimation(.appTransition) { reader.scrollTo("queueTop", anchor: .top) }
                 }
@@ -887,7 +879,7 @@ struct CoverPreview: View {
                 }.padding().frame(maxWidth: 600).frame(maxWidth: .infinity)
             }
             }.navigationTitle("封面详情").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Text("完成").foregroundStyle(.primary) }.tint(.primary) } }
         }.task {
             do { image = UIImage(data: try await CoverCache.shared.load(comic: comic, preferences: preferences)) } catch { }
         }.tint(preferences.accent).preferredColorScheme(preferences.colorScheme)

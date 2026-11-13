@@ -108,6 +108,28 @@ extension View {
         if #available(iOS 17.0, *) { onTapGesture(coordinateSpace: .local, perform: action) }
         else { onTapGesture(coordinateSpace: CoordinateSpace.local, perform: action) }
     }
+    func libraryTopFade(_ height: CGFloat) -> some View {
+        mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                    .frame(height: height)
+                Rectangle()
+            }
+        }
+    }
+
+    @ViewBuilder func pdfReaderTopFade() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            libraryTopFade(24)
+        }
+        #else
+        libraryTopFade(24)
+        #endif
+    }
+
     @ViewBuilder func appHideBottomEdgeEffect() -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) { scrollEdgeEffectHidden(true, for: .bottom) }

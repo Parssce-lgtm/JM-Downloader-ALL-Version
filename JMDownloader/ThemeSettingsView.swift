@@ -34,22 +34,6 @@ struct ThemeSettingsView: View {
                     ForEach(["跟随系统", "浅色", "深色"], id: \.self) { Text($0).tag($0) }
                 }.pickerStyle(.segmented)
             }
-            Section("主题颜色") {
-                ForEach(["蓝", "黑 / 白", "橙", "粉", "绿"], id: \.self) { name in
-                    Button {
-                        var value = store.preferences; value.themeColor = name; store.savePreferences(value)
-                    } label: {
-                        HStack {
-                            Circle().fill(color(name)).frame(width: 22, height: 22)
-                            Text(name).foregroundStyle(Color.primary)
-                            Spacer()
-                            if (store.preferences.themeColor ?? "橙") == name { Image(systemName: "checkmark").foregroundStyle(.primary) }
-                        }.contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                        .accessibilityIdentifier("theme-" + name)
-                        .accessibilityValue((store.preferences.themeColor ?? "橙") == name ? "已选择" : "未选择")
-                }
-            }
             Section {
                 ForEach(icons, id: \.0) { title, name in
                     Button {
@@ -76,15 +60,8 @@ struct ThemeSettingsView: View {
                         .accessibilityValue(currentIcon == name ? "已选择" : "未选择")
                 }
             } header: { Text("App 图标") } footer: { Text("保留经典图标，新增四款。选择后由 iOS 更换主屏幕图标。") }
-            Section("效果预览") {
-                Label("JM downloader", systemImage: "books.vertical.fill").foregroundStyle(store.preferences.accent)
-                ProgressView(value: 0.65).tint(store.preferences.accent)
-                Text("收藏、选择标记与下载进度同步使用所选主题色。")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
         }.navigationTitle("主题设置").navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(store.preferences.colorScheme, for: .navigationBar)
             .tint(.primary)
     }
-    private func color(_ name: String) -> Color { var value = Preferences(); value.themeColor = name; return value.accent }
 }

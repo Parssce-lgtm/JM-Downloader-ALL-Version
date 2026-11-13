@@ -131,20 +131,23 @@ struct PDFLibraryView: View {
     }
     var body: some View {
         let displayed = visible
-        return VStack(spacing: 10) {
+        return VStack(spacing: 6) {
             HStack {
                 Button { searchVisible.toggle(); searchFocused = searchVisible } label: { Label("搜索", systemImage: "magnifyingglass") }
+                    .accessibilityIdentifier("openLocalPDFSearch")
                 Spacer()
                 StableControl(key: sort) {
                     Menu {
                         Picker("排序", selection: $sort) { ForEach(PDFSort.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     } label: { Label("更多", systemImage: "ellipsis.circle") }
                 }.equatable()
-            }.tint(.primary).foregroundStyle(.primary).padding(.horizontal, layout.sideInset)
+            }.font(.subheadline.weight(.medium)).frame(minHeight: 32)
+                .tint(.primary).foregroundStyle(.primary).padding(.horizontal, layout.sideInset)
             if searchVisible {
-                TextField("漫画名、JM 号或 #标签", text: $query).textFieldStyle(.roundedBorder)
-                    .focused($searchFocused).submitLabel(.search).onSubmit { searchFocused = false }
-                    .padding(.horizontal, layout.sideInset).accessibilityIdentifier("localPDFSearch")
+                LibrarySearchField(prompt: "漫画名、JM 号或 #标签", query: $query,
+                                   focused: $searchFocused, fieldID: "localPDFSearch",
+                                   submitID: "submitLocalPDFSearch") { searchFocused = false }
+                    .padding(.horizontal, layout.sideInset)
             }
             ScrollView {
                 LazyVStack(spacing: 10) {
@@ -157,9 +160,9 @@ struct PDFLibraryView: View {
                         ForEach(displayed) { file in pdfRow(file) }
                     }
                     Text("\(displayed.count) 个 PDF · 根目录").font(.caption).foregroundStyle(.secondary).padding(.vertical)
-                }.padding(.horizontal, layout.sideInset).padding(.bottom, 48)
-            }.scrollIndicators(.hidden).refreshable { await reload() }
-        }.padding(.top, 8).scrollDismissesKeyboard(.interactively)
+                }.padding(.top, 8).padding(.horizontal, layout.sideInset).padding(.bottom, 48)
+            }.scrollIndicators(.hidden).libraryTopFade(12).refreshable { await reload() }
+        }.padding(.top, 4).scrollDismissesKeyboard(.interactively)
             .task { await reload() }
             .onChangeCompat(of: scenePhase) { _, phase in if phase == .active { Task { await reload() } } }
             .alert("操作未完成", isPresented: Binding(get: { actionFailure != nil }, set: { if !$0 { actionFailure = nil } })) {
@@ -171,10 +174,9 @@ struct PDFLibraryView: View {
                 case .reader(let file):
                 NavigationStack {
                     ContinuousPDFReader(url: file.url).navigationTitle(file.title).navigationBarTitleDisplayMode(.inline)
-                        .toolbarBackground(.background, for: .navigationBar)
-                        .toolbarBackground(.visible, for: .navigationBar)
+                        .toolbarBackground(.automatic, for: .navigationBar)
                         .toolbarColorScheme(store.preferences.colorScheme, for: .navigationBar)
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { sheet = nil } } }
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button { sheet = nil } label: { Text("完成").foregroundStyle(.primary) }.tint(.primary) } }
                 }.presentationDragIndicator(.visible)
                 case .details(let file): PDFCoverDetails(file: file)
                 }
@@ -303,7 +305,7 @@ private struct PDFCoverDetails: View {
                     }.padding().frame(maxWidth: 600).frame(maxWidth: .infinity)
                 }
             }.navigationTitle("封面详情").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Text("完成").foregroundStyle(.primary) }.tint(.primary) } }
         }
     }
 }
@@ -368,16 +370,7 @@ private struct ContinuousPDFReader: View {
                         }
                     }
                     .scrollIndicators(.hidden)
-                    .overlay(alignment: .top) {
-                        Rectangle()
-                            .fill(.background)
-                            .frame(height: 28)
-                            .mask {
-                                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                            }
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
+                    .pdfReaderTopFade()
                     .accessibilityIdentifier("pdfContinuousReader")
                 }
             }

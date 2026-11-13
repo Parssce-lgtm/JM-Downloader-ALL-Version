@@ -25,6 +25,7 @@ final class NativeControlsPDFTests: XCTestCase {
             else { XCTAssertGreaterThan(brightness, 0.6) }
             scroll.swipeUp()
             XCTAssertTrue(scroll.exists)
+            capture(app, dark ? "pdf-dark-scrolled-edge" : "pdf-light-scrolled-edge")
             // Dismiss from the native top bar, even while the PDF is scrolled.
             let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
@@ -36,6 +37,16 @@ final class NativeControlsPDFTests: XCTestCase {
             XCTAssertTrue(scroll.waitForExistence(timeout: 10))
             app.buttons["完成"].tap()
             XCTAssertTrue(file.waitForExistence(timeout: 5))
+            let openSearch = app.buttons["openLocalPDFSearch"]
+            openSearch.tap()
+            let searchField = app.textFields["localPDFSearch"]
+            XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+            searchField.tap()
+            searchField.typeText("90001")
+            app.buttons["submitLocalPDFSearch"].tap()
+            XCTAssertTrue(file.exists)
+            capture(app, dark ? "pdf-search-dark" : "pdf-search-light")
+            openSearch.tap()
             app.buttons["settings"].tap()
             let account = app.buttons["accountSettings"]
             XCTAssertTrue(account.waitForExistence(timeout: 5))
