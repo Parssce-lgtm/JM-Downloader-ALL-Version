@@ -43,7 +43,7 @@ struct ThemeSettingsView: View {
                             Circle().fill(color(name)).frame(width: 22, height: 22)
                             Text(name).foregroundStyle(Color.primary)
                             Spacer()
-                            if (store.preferences.themeColor ?? "橙") == name { Image(systemName: "checkmark").foregroundStyle(store.preferences.accent) }
+                            if (store.preferences.themeColor ?? "橙") == name { Image(systemName: "checkmark").foregroundStyle(.primary) }
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain)
                         .accessibilityIdentifier("theme-" + name)
@@ -69,7 +69,7 @@ struct ThemeSettingsView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 11))
                             Text(title).foregroundStyle(Color.primary)
                             Spacer()
-                            if currentIcon == name { Image(systemName: "checkmark").foregroundStyle(store.preferences.accent) }
+                            if currentIcon == name { Image(systemName: "checkmark").foregroundStyle(.primary) }
                         }.padding(.vertical, 4).contentShape(Rectangle())
                     }.buttonStyle(.plain).disabled(changingIcon || !UIApplication.shared.supportsAlternateIcons)
                         .accessibilityIdentifier("icon-" + (name ?? "AppIcon"))
@@ -84,7 +84,7 @@ struct ThemeSettingsView: View {
             }
         }.navigationTitle("主题设置").navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(store.preferences.colorScheme, for: .navigationBar)
-            .tint(store.preferences.accent)
+            .tint(.primary)
     }
     private func color(_ name: String) -> Color { var value = Preferences(); value.themeColor = name; return value.accent }
 }

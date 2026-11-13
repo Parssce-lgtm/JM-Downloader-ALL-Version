@@ -13,7 +13,7 @@ struct SettingsView: View {
                             Text(store.connected ? "当前为\(store.platform.label)登录" : "当前未登录").font(.headline)
                             Text(store.connected ? "\(store.platform.label) · \(store.displayAccount)" : "尚未登录").font(.caption).foregroundStyle(.secondary)
                         }
-                    } icon: { Image(systemName: "arrow.down.app.fill").font(.largeTitle).foregroundStyle(store.preferences.accent) }
+                    } icon: { Image(systemName: "arrow.down.app.fill").font(.largeTitle).foregroundStyle(.primary) }
                         .padding(.vertical, 8)
                 }
                 Section {
@@ -31,7 +31,7 @@ struct SettingsView: View {
                         .accessibilityIdentifier("developerSettings")
                 }
                 Section("关于") {
-                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "31"))")
+                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "35"))")
                     LabeledContent("系统", value: AppAppearance.systemDescription)
                     NavigationLink("第三方许可") {
                         ScrollView {
@@ -43,7 +43,7 @@ struct SettingsView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }.navigationTitle("设置").toolbarColorScheme(store.preferences.colorScheme, for: .navigationBar).toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
-        }.tint(store.preferences.accent).preferredColorScheme(store.preferences.colorScheme)
+        }.tint(.primary).preferredColorScheme(store.preferences.colorScheme)
             .alert("提示", isPresented: Binding(get: { store.alert != nil }, set: { if !$0 { store.alert = nil } })) {
                 Button("好") { store.alert = nil }
             } message: { Text(store.alert ?? "") }
@@ -116,7 +116,7 @@ struct AccountSettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("\(store.platform.label) 账号") {
-                if store.connected { Label("当前账号：\(store.displayAccount)", systemImage: "checkmark.seal.fill").foregroundStyle(.green) }
+                if store.connected { Label("当前账号：\(store.displayAccount)", systemImage: "checkmark.seal.fill").foregroundStyle(.primary) }
                 TextField("账号", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField("密码", text: $password).textContentType(.password)
                 Toggle("记住账号", isOn: $draft.remember)
@@ -126,7 +126,11 @@ struct AccountSettingsView: View {
                     Task { await store.login(username: name, password: secret, platform: target); password = "" }
                 } label: { HStack { Text(store.signingIn ? "正在登录…" : "登录 \(store.platform.label)"); Spacer(); if store.signingIn { ProgressView() } } }
                     .disabled(store.signingIn || username.isEmpty || password.isEmpty)
-                if store.connected { Button("退出当前账号", role: .destructive) { store.logout() }.disabled(store.signingIn) }
+                if store.connected {
+                    Button(role: .destructive) { store.logout() } label: {
+                        Text("退出当前账号").foregroundStyle(.primary)
+                    }.disabled(store.signingIn)
+                }
             }
             Section {
                 if store.platform == .jmcomic {
@@ -144,7 +148,7 @@ struct AccountSettingsView: View {
                     lineNotice = "线路设置已保存"
                     store.log("线路设置已保存 · " + (draft.proxyHost.isEmpty ? "使用系统网络" : "使用自定义代理"))
                 }.accessibilityIdentifier("saveNetwork")
-                if let lineNotice { Label(lineNotice, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(store.preferences.accent).accessibilityIdentifier("networkNotice") }
+                if let lineNotice { Label(lineNotice, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.primary).accessibilityIdentifier("networkNotice") }
                 Button("恢复默认线路") {
                     if store.platform == .jmcomic { draft.domains = Preferences.defaultJMDomains; draft.imageDomain = Preferences.defaultImageDomain }
                     else { draft.picaDomain = Preferences.defaultPicaDomain }
@@ -195,7 +199,7 @@ struct AccountSettingsView: View {
                 Button("保存") { if saveDraft() { store.log("账号设置已保存"); onSaved() } }
                     .disabled(store.signingIn).accessibilityIdentifier("saveAccount")
             } }
-            .tint(store.preferences.accent)
+            .tint(.primary)
             .appFeedback(.success, trigger: successFeedback)
             .appFeedback(.error, trigger: errorFeedback)
             .onDisappear { connectionTask?.cancel() }
@@ -239,11 +243,11 @@ struct ComicSettingsView: View {
                             Text(comic.reference).font(.caption).foregroundStyle(.secondary)
                             Spacer()
                             if store.isHiddenFavorite(comic) {
-                                Image(systemName: "eye.slash").foregroundStyle(store.preferences.accent)
+                                Image(systemName: "eye.slash").foregroundStyle(.primary)
                                     .accessibilityLabel("已隐藏").accessibilityIdentifier("hiddenReason-" + comic.id)
                             }
                             if store.isDisliked(comic) {
-                                Image(systemName: "hand.thumbsdown").foregroundStyle(store.preferences.accent)
+                                Image(systemName: "hand.thumbsdown").foregroundStyle(.primary)
                                     .accessibilityLabel("不喜欢").accessibilityIdentifier("dislikedReason-" + comic.id)
                             }
                             Button("取消排除") { store.removeRestrictions(comic) }.font(.caption)
@@ -256,9 +260,9 @@ struct ComicSettingsView: View {
             } header: { Text("已排除/隐藏 · \(store.restrictedComics.count)") } footer: {
                 Text("名单按账号保存。小眼睛表示收藏中已隐藏，倒赞表示不喜欢；已排除的漫画不会自动下载。取消排除会同时解除该漫画的排除和隐藏。封面仅作缩略预览。")
             }
-            if !pdfLibrary.exclusions.isEmpty { PDFExclusionsSection(library: pdfLibrary, accent: store.preferences.accent) }
+            if !pdfLibrary.exclusions.isEmpty { PDFExclusionsSection(library: pdfLibrary) }
         }.overlay { if store.restrictedComics.isEmpty && pdfLibrary.exclusions.isEmpty { AppEmptyView("暂无排除或隐藏漫画", systemImage: "eye.slash", description: Text("可隐藏收藏漫画，或在推荐、PDF 预览中选择不喜欢")) } }
-            .navigationTitle("已排除/隐藏").navigationBarTitleDisplayMode(.inline).tint(store.preferences.accent)
+            .navigationTitle("已排除/隐藏").navigationBarTitleDisplayMode(.inline).tint(.primary)
     }
 }
 
@@ -284,6 +288,6 @@ struct TagBlacklistView: View {
         }.navigationTitle("黑名单").toolbar { ToolbarItem(placement: .confirmationAction) { Button("保存") {
             var value = store.preferences; value.tagBlacklist = draft; value.titleBlacklist = titleDraft
             if store.savePreferences(value) { dismiss() }
-        } } }.onAppear { draft = store.preferences.tagBlacklist ?? ""; titleDraft = store.preferences.titleBlacklist ?? "" }.tint(store.preferences.accent)
+        } } }.onAppear { draft = store.preferences.tagBlacklist ?? ""; titleDraft = store.preferences.titleBlacklist ?? "" }.tint(.primary)
     }
 }

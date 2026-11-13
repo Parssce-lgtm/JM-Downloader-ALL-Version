@@ -310,7 +310,6 @@ private struct PDFCoverDetails: View {
 
 struct PDFExclusionsSection: View {
     @ObservedObject var library: LocalPDFLibraryState
-    let accent: Color
     @State private var failure: String?
     var body: some View {
         Section {
@@ -325,7 +324,7 @@ struct PDFExclusionsSection: View {
                         HStack {
                             Text(record.reference).font(.caption).foregroundStyle(.secondary)
                             Spacer()
-                            Image(systemName: "hand.thumbsdown").foregroundStyle(accent).accessibilityLabel("不喜欢")
+                            Image(systemName: "hand.thumbsdown").foregroundStyle(.primary).accessibilityLabel("不喜欢")
                             Button("取消排除") {
                                 do { try library.restore(record.id) } catch { failure = error.localizedDescription }
                             }.font(.caption).buttonStyle(.borderless).accessibilityIdentifier("restorePDF-" + record.id)
@@ -367,7 +366,19 @@ private struct ContinuousPDFReader: View {
                                     .accessibilityIdentifier("pdfReaderPage-\(index)")
                             }
                         }
-                    }.scrollIndicators(.hidden).accessibilityIdentifier("pdfContinuousReader")
+                    }
+                    .scrollIndicators(.hidden)
+                    .overlay(alignment: .top) {
+                        Rectangle()
+                            .fill(.background)
+                            .frame(height: 28)
+                            .mask {
+                                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                            }
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                    .accessibilityIdentifier("pdfContinuousReader")
                 }
             }
         }.background(.background)

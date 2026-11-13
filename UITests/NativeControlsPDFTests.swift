@@ -36,6 +36,13 @@ final class NativeControlsPDFTests: XCTestCase {
             XCTAssertTrue(scroll.waitForExistence(timeout: 10))
             app.buttons["完成"].tap()
             XCTAssertTrue(file.waitForExistence(timeout: 5))
+            app.buttons["settings"].tap()
+            let account = app.buttons["accountSettings"]
+            XCTAssertTrue(account.waitForExistence(timeout: 5))
+            capture(app, dark ? "settings-dark-monochrome" : "settings-light-monochrome")
+            account.tap()
+            XCTAssertTrue(app.switches["记住账号"].waitForExistence(timeout: 5))
+            capture(app, dark ? "account-dark-monochrome" : "account-light-monochrome")
             app.terminate()
         }
     }
