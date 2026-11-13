@@ -20,6 +20,22 @@ struct LibraryMenuState: Equatable {
     let hasSelection: Bool
     let deletionAnchor: String?
     let deletionIDs: Set<String>
+    let usesThumbnails: Bool
+}
+
+struct PreviewModeMenuButton: View {
+    let store: AppStore
+    let usesThumbnails: Bool
+
+    var body: some View {
+        AppButton("切换预览方式", systemImage: usesThumbnails ? "list.bullet" : "square.grid.3x3") {
+            var preferences = store.preferences
+            preferences.thumbnailPreviewEnabled = !(preferences.thumbnailPreviewEnabled == true)
+            store.savePreferences(preferences)
+        }
+        .accessibilityValue(usesThumbnails ? "缩略图" : "列表")
+        .accessibilityIdentifier("switchPreviewMode")
+    }
 }
 
 struct FolderMenuState: Equatable {

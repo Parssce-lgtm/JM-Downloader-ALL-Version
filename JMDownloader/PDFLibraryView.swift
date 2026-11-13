@@ -23,13 +23,6 @@ struct DeveloperSettingsView: View {
                     store.savePreferences(preferences)
                 })).settingsSwitchTint().accessibilityIdentifier("enableOnlinePreview")
             }
-            Section {
-                Toggle("缩略图预览", isOn: Binding(get: { store.preferences.thumbnailPreviewEnabled == true }, set: { enabled in
-                    var preferences = store.preferences
-                    preferences.thumbnailPreviewEnabled = enabled
-                    store.savePreferences(preferences)
-                })).settingsSwitchTint().accessibilityIdentifier("enableThumbnailPreview")
-            }
             Section("漫画亮度") {
                 ComicBrightnessSlider(store: store)
             }
@@ -90,6 +83,11 @@ private enum PDFSort: String, CaseIterable {
     case time = "按时间排序", pages = "按页数排序", size = "按大小排序"
 }
 
+private struct PDFMenuState: Equatable {
+    let sort: PDFSort
+    let usesThumbnails: Bool
+}
+
 private enum LocalPDFLoader {
     static func identities() async -> [Comic] {
         await Task.detached(priority: .utility) {
@@ -145,6 +143,7 @@ private struct PDFDeletionRequest {
 struct PDFLibraryView: View {
     // Files and reader state change through explicit reloads, not download ticks.
     let store: AppStore
+    let usesThumbnails: Bool
     @ObservedObject private var library: LocalPDFLibraryState
     @Environment(\.appLayout) private var layout
     @Environment(\.scenePhase) private var scenePhase
@@ -159,7 +158,11 @@ struct PDFLibraryView: View {
     @State private var busy = Set<String>()
     @State private var actionFailure: String?
     @FocusState private var searchFocused: Bool
-    init(store: AppStore) { self.store = store; library = store.pdfLibrary }
+    init(store: AppStore, usesThumbnails: Bool) {
+        self.store = store
+        self.usesThumbnails = usesThumbnails
+        library = store.pdfLibrary
+    }
     private var visible: [LocalPDF] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let filtered = files.filter { file in
@@ -189,10 +192,13 @@ struct PDFLibraryView: View {
                 Button { searchVisible.toggle(); searchFocused = searchVisible } label: { Label("搜索", systemImage: "magnifyingglass") }
                     .accessibilityIdentifier("openLocalPDFSearch")
                 Spacer()
-                StableControl(key: sort) {
+                StableControl(key: PDFMenuState(sort: sort, usesThumbnails: usesThumbnails)) {
                     Menu {
                         Picker("排序", selection: $sort) { ForEach(PDFSort.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                        Divider()
+                        PreviewModeMenuButton(store: store, usesThumbnails: usesThumbnails)
                     } label: { Label("更多", systemImage: "ellipsis.circle") }
+                    .menuOrder(.fixed)
                     .accessibilityIdentifier("localPDFMore")
                 }.equatable()
             }.libraryControlRow().tint(.primary).padding(.horizontal, layout.sideInset)
@@ -209,12 +215,14 @@ struct PDFLibraryView: View {
                         AppEmptyView(failure ?? (query.isEmpty ? "这里还没有 PDF" : "没有匹配的 PDF"), systemImage: "doc.richtext",
                             description: Text(query.isEmpty ? "将 PDF 放入软件文件根目录，无需新建文件夹。" : "标签搜索必须以 # 开头；无标签元数据的 PDF 可按漫画名或 JM 号搜索。"))
                     }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: store.preferences.thumbnailPreviewEnabled == true ? 3 : 1), spacing: 10) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: usesThumbnails ? 3 : 1), spacing: 10) {
                         ForEach(displayed) { file in pdfRow(file) }
                     }
                     Text("\(displayed.count) 个 PDF · 根目录").font(.caption).foregroundStyle(.secondary).padding(.vertical)
                 }.padding(.top, 8).padding(.horizontal, layout.sideInset).padding(.bottom, 48)
-            }.scrollIndicators(.hidden).libraryTopFade(12).refreshable { await reload() }
+            }.scrollIndicators(.hidden)
+                .refreshable { await reload() }
+                .libraryScrollEdges()
         }.scrollDismissesKeyboard(.interactively)
             .task { await reload() }
             .onChangeCompat(of: scenePhase) { _, phase in if phase == .active { Task { await reload() } } }
@@ -239,7 +247,7 @@ struct PDFLibraryView: View {
     }
     private func pdfRow(_ file: LocalPDF) -> some View {
         Button { sheet = .reader(file) } label: {
-            if store.preferences.thumbnailPreviewEnabled == true {
+            if usesThumbnails {
                 ComicThumbnailFace(title: file.title, cardWidth: layout.thumbnailCardWidth) {
                     PDFPageImage(url: file.url, index: 0, width: 360)
                 }

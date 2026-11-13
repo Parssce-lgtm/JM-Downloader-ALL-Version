@@ -31,12 +31,13 @@ struct ContentView: View {
                 TabView(selection: $tab) {
                     ForEach(visibleTabs, id: \.self) { item in
                         Group {
-                            if item == .preview { PDFLibraryView(store: store) }
+                            if item == .preview { PDFLibraryView(store: store, usesThumbnails: navigation.configuration.preferences.thumbnailPreviewEnabled == true) }
                             else { LibraryModuleView(store: store, pageState: pageStates[item]!, tab: item, isActive: item == tab, bottomInset: bottomInset, onSettings: { settings = true }) }
                         }.tint(store.preferences.accent).environment(\.appLayout, layout)
                             .tag(item).accessibilityHidden(item != tab)
                     }
                 }.tabViewStyle(.page(indexDisplayMode: .never))
+                    .ignoresSafeArea(.container, edges: .bottom)
                     .accessibilityIdentifier("libraryPager")
             }.frame(maxWidth: layout.contentWidth).frame(maxWidth: .infinity)
                 .background(Color(uiColor: .systemGroupedBackground))
@@ -311,8 +312,7 @@ private struct LibraryModuleView: View {
             }
             .accessibilityIdentifier("libraryScroll-" + tab.rawValue)
             .scrollIndicators(.hidden)
-            .libraryTopFade(12)
-            .appHideBottomEdgeEffect()
+            .libraryScrollEdges()
             .onChangeCompat(of: pageState.scrollToTopRequest) { _, _ in
                 withAnimation(.appTransition) { reader.scrollTo("libraryTop", anchor: .top) }
             }
@@ -325,7 +325,8 @@ private struct LibraryModuleView: View {
     private var menuState: LibraryMenuState {
         LibraryMenuState(pageOwner: ObjectIdentifier(pageState), page: tab, mode: mode, visibility: pageState.favoriteVisibility,
                          showDownloadedRecommendations: showDownloadedRecommendations,
-                         hasSelection: !selected.isEmpty, deletionAnchor: deleteAnchor, deletionIDs: deleteIDs)
+                         hasSelection: !selected.isEmpty, deletionAnchor: deleteAnchor, deletionIDs: deleteIDs,
+                         usesThumbnails: store.preferences.thumbnailPreviewEnabled == true)
     }
     private var controls: some View {
         HStack(spacing: 18) {
@@ -366,7 +367,10 @@ private struct LibraryModuleView: View {
                             showDownloadedRecommendations.toggle(); endSelection()
                         }
                     }
+                    Divider()
+                    PreviewModeMenuButton(store: store, usesThumbnails: store.preferences.thumbnailPreviewEnabled == true)
                 } label: { Label("更多", systemImage: "ellipsis.circle") }
+                    .menuOrder(.fixed)
                     .accessibilityIdentifier("libraryMore-" + tab.rawValue)
                     .popover(isPresented: deletionBinding("more"), attachmentAnchor: .rect(.bounds)) { deletionContent }
             }.equatable()
@@ -484,7 +488,10 @@ private struct LibraryModuleView: View {
                             if mode == .none { beginSelection(.download) }
                             else if !selected.isEmpty { deleteIDs = selected; deleteAnchor = "queue" }
                         }.disabled(mode != .none && selected.isEmpty)
+                        Divider()
+                        PreviewModeMenuButton(store: store, usesThumbnails: store.preferences.thumbnailPreviewEnabled == true)
                     } label: { Image(systemName: "ellipsis.circle") }
+                    .menuOrder(.fixed)
                     .accessibilityLabel("任务操作")
                     .popover(isPresented: deletionBinding("queue"), attachmentAnchor: .rect(.bounds)) { cardActionContent }
                 }.equatable()
@@ -513,7 +520,7 @@ private struct LibraryModuleView: View {
                     }
                     ForEach(displayed) { job in jobRow(job) }
                 }.padding(.top, 6).padding(.horizontal, layout.sideInset).padding(.bottom, 100 + bottomInset)
-            }.scrollIndicators(.hidden).libraryTopFade(12).appHideBottomEdgeEffect()
+            }.scrollIndicators(.hidden).libraryScrollEdges()
                 .onChangeCompat(of: pageState.scrollToTopRequest) { _, _ in
                     withAnimation(.appTransition) { reader.scrollTo("queueTop", anchor: .top) }
                 }

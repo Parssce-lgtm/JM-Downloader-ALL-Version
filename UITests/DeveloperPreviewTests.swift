@@ -16,13 +16,14 @@ final class DeveloperPreviewTests: XCTestCase {
         let developer = app.buttons["developerSettings"]
         if !developer.isHittable { app.swipeUp() }
         XCTAssertTrue(developer.waitForExistence(timeout: 5)); developer.tap()
-        for id in ["enableOnlinePreview", "enableThumbnailPreview"] {
-            let toggle = app.switches[id]
+        XCTAssertFalse(app.switches["enableThumbnailPreview"].exists)
+        do {
+            let toggle = app.switches["enableOnlinePreview"]
             XCTAssertTrue(toggle.waitForExistence(timeout: 5))
             if toggle.value as? String != "1" {
                 toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
             }
-            XCTAssertEqual(toggle.value as? String, "1", "Switch did not turn on: \(id)")
+            XCTAssertEqual(toggle.value as? String, "1", "Online preview did not turn on")
         }
         let brightness = app.sliders["comicBrightnessSlider"]
         XCTAssertTrue(brightness.waitForExistence(timeout: 5))
@@ -45,8 +46,27 @@ final class DeveloperPreviewTests: XCTestCase {
         thumb.tap()
         XCTAssertEqual(onlinePreview.value as? String, "1")
         app.buttons["BackButton"].tap()
+        let settingsAfterReturn = XCTAttachment(screenshot: app.screenshot())
+        settingsAfterReturn.name = "settings-after-back"
+        settingsAfterReturn.lifetime = .keepAlways
+        add(settingsAfterReturn)
         app.buttons["完成"].tap()
+        let switchMode = app.buttons["switchPreviewMode"]
+        for (tab, menu) in [("下载任务", "任务操作"), ("漫画收藏", "libraryMore-漫画收藏"),
+                            ("PDF 预览", "localPDFMore")] {
+            tabs.buttons[tab].tap()
+            app.buttons[menu].tap()
+            XCTAssertTrue(switchMode.waitForExistence(timeout: 5))
+            switchMode.tap()
+        }
         tabs.buttons["漫画推荐"].tap()
+        let more = app.buttons["libraryMore-漫画推荐"]
+        more.tap()
+        XCTAssertTrue(switchMode.waitForExistence(timeout: 5))
+        switchMode.tap()
+        XCTAssertTrue(app.buttons["cover-10002"].waitForExistence(timeout: 5))
+        more.tap()
+        switchMode.tap()
         let a = app.descendants(matching: .any)["comicCard-10002"].firstMatch
         let b = app.descendants(matching: .any)["comicCard-10003"].firstMatch
         let c = app.descendants(matching: .any)["comicCard-10004"].firstMatch
@@ -61,6 +81,8 @@ final class DeveloperPreviewTests: XCTestCase {
         XCTAssertEqual(exporting.value as? String, "生成 PDF 25%")
         XCTAssertLessThan(downloading.frame.midY, a.frame.midY)
         XCTAssertGreaterThan(downloading.frame.midX, a.frame.midX)
+        let scroll = app.scrollViews["libraryScroll-漫画推荐"]
+        XCTAssertGreaterThanOrEqual(scroll.frame.maxY, app.frame.maxY - 2)
         let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "three-column-dark"; attachment.lifetime = .keepAlways; add(attachment)
         b.press(forDuration: 1)
         XCTAssertTrue(app.buttons["下载漫画"].waitForExistence(timeout: 5))

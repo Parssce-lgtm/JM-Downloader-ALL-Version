@@ -151,6 +151,12 @@ extension View {
         }
     }
 
+    func libraryScrollEdges() -> some View {
+        appHideBottomEdgeEffect()
+            .libraryTopFade(12)
+            .ignoresSafeArea(.container, edges: .bottom)
+    }
+
     @ViewBuilder func pdfReaderTopFade() -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {

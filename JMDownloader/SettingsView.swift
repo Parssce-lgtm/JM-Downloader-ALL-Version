@@ -17,21 +17,21 @@ struct SettingsView: View {
                         .padding(.vertical, 8)
                 }
                 Section {
-                    NavigationLink { AccountSettingsView(store: store, onSaved: { dismiss() }) } label: { Label("账号设置", systemImage: "person.crop.circle") }
+                    NavigationLink { AccountSettingsView(store: store, onSaved: { dismiss() }) } label: { SettingsLinkLabel(title: "账号设置", symbol: "person.crop.circle") }
                         .accessibilityIdentifier("accountSettings")
-                    NavigationLink { ComicSettingsView(store: store) } label: { Label("已排除/隐藏", systemImage: "books.vertical") }.accessibilityIdentifier("comicSettings")
-                    NavigationLink { TagBlacklistView(store: store) } label: { Label("黑名单", systemImage: "nosign") }.accessibilityIdentifier("tagBlacklist")
+                    NavigationLink { ComicSettingsView(store: store) } label: { SettingsLinkLabel(title: "已排除/隐藏", symbol: "books.vertical") }.accessibilityIdentifier("comicSettings")
+                    NavigationLink { TagBlacklistView(store: store) } label: { SettingsLinkLabel(title: "黑名单", symbol: "nosign") }.accessibilityIdentifier("tagBlacklist")
                 }
                 Section {
-                    NavigationLink { ThemeSettingsView(store: store) } label: { Label("主题设置", systemImage: "paintpalette") }.accessibilityIdentifier("themeSettings")
-                    NavigationLink { CacheSettingsView(store: store) } label: { Label("缓存与下载目录", systemImage: "internaldrive") }.accessibilityIdentifier("cacheSettings")
+                    NavigationLink { ThemeSettingsView(store: store) } label: { SettingsLinkLabel(title: "主题设置", symbol: "paintpalette") }.accessibilityIdentifier("themeSettings")
+                    NavigationLink { CacheSettingsView(store: store) } label: { SettingsLinkLabel(title: "缓存与下载目录", symbol: "internaldrive") }.accessibilityIdentifier("cacheSettings")
                 }
                 Section {
-                    NavigationLink { DeveloperSettingsView(store: store) } label: { Label("开发者功能", systemImage: "hammer") }
+                    NavigationLink { DeveloperSettingsView(store: store) } label: { SettingsLinkLabel(title: "开发者功能", symbol: "hammer") }
                         .accessibilityIdentifier("developerSettings")
                 }
                 Section("关于") {
-                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "38"))")
+                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "39"))")
                     LabeledContent("系统", value: AppAppearance.systemDescription)
                     NavigationLink("第三方许可") {
                         ScrollView {
@@ -48,6 +48,22 @@ struct SettingsView: View {
                 Button("好") { store.alert = nil }
             } message: { Text(store.alert ?? "") }
             .scrollDismissesKeyboard(.interactively)
+    }
+}
+
+private struct SettingsLinkLabel: View {
+    let title: String
+    let symbol: String
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(colorScheme == .dark ? Color.white : Color.black)
+        }
     }
 }
 
