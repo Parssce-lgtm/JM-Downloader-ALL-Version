@@ -31,7 +31,7 @@ struct SettingsView: View {
                         .accessibilityIdentifier("developerSettings")
                 }
                 Section("关于") {
-                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "36"))")
+                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "37"))")
                     LabeledContent("系统", value: AppAppearance.systemDescription)
                     NavigationLink("第三方许可") {
                         ScrollView {
@@ -99,6 +99,7 @@ struct AccountSettingsView: View {
     @discardableResult private func saveDraft() -> Bool {
         draft.selectedPlatform = store.platform
         draft.appearance = store.preferences.appearance; draft.themeColor = store.preferences.themeColor
+        draft.comicBrightness = store.preferences.comicBrightness
         guard store.savePreferences(draft) else { errorFeedback += 1; return false }
         draft = store.preferences
         successFeedback += 1

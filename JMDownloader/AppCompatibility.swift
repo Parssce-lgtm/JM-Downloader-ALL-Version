@@ -102,8 +102,38 @@ private struct ChangeCompatibility<Value: Equatable>: ViewModifier {
     }
 }
 
+private struct ComicBrightnessKey: EnvironmentKey {
+    static let defaultValue: Double = 1
+}
+
+extension EnvironmentValues {
+    var comicBrightnessMultiplier: Double {
+        get { self[ComicBrightnessKey.self] }
+        set { self[ComicBrightnessKey.self] = newValue }
+    }
+}
+
+private struct ComicImageBrightness: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.comicBrightnessMultiplier) private var multiplier
+
+    func body(content: Content) -> some View {
+        if colorScheme == .dark && multiplier < 1 {
+            content.colorMultiply(Color(white: multiplier))
+        } else {
+            content
+        }
+    }
+}
+
 enum AppFeedback { case success, error }
 extension View {
+    func comicImageBrightness() -> some View { modifier(ComicImageBrightness()) }
+
+    func libraryControlRow() -> some View {
+        font(.subheadline.weight(.medium)).foregroundStyle(.primary).frame(minHeight: 32)
+    }
+
     @ViewBuilder func appTapAtLocation(_ action: @escaping (CGPoint) -> Void) -> some View {
         if #available(iOS 17.0, *) { onTapGesture(coordinateSpace: .local, perform: action) }
         else { onTapGesture(coordinateSpace: CoordinateSpace.local, perform: action) }

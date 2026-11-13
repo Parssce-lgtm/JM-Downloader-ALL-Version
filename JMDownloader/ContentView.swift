@@ -371,8 +371,7 @@ private struct LibraryModuleView: View {
                     .popover(isPresented: deletionBinding("more"), attachmentAnchor: .rect(.bounds)) { deletionContent }
             }.equatable()
 
-        }.font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-            .frame(minHeight: 32)
+        }.libraryControlRow()
     }
     private var selectionBar: some View {
         HStack {
@@ -406,28 +405,33 @@ private struct LibraryModuleView: View {
     private func thumbnailCard(_ comic: Comic, job: DownloadJob?, isDownloaded: Bool) -> some View {
         let anchor = "library:" + DownloadCatalog.key(comic)
         let canDownload = !isDownloaded && job?.state.isRunning != true
-        return Button { if mode != .none { toggle(comic.id) } else { previewComic = comic } } label: {
-            ComicThumbnailFace(title: comic.title, cardWidth: layout.thumbnailCardWidth) {
-                CoverView(comic: comic, preferences: store.preferences)
+        return ZStack(alignment: .topTrailing) {
+            Button { if mode != .none { toggle(comic.id) } else { previewComic = comic } } label: {
+                ComicThumbnailFace(title: comic.title, cardWidth: layout.thumbnailCardWidth) {
+                    CoverView(comic: comic, preferences: store.preferences)
+                }
             }
-        }.buttonStyle(.plain)
+            .buttonStyle(.plain)
             .contextMenu {
                 if mode == .none && canDownload {
-                    AppButton("下载漫画", systemImage: "arrow.down") { requestDownload([comic], anchor: anchor) }
-                        .disabled(store.scanningDownloads)
+                    AppButton("下载漫画", systemImage: "arrow.down") {
+                        requestDownload([comic], anchor: anchor)
+                    }.disabled(store.scanningDownloads)
                 }
                 comicMenu(comic, anchor: anchor)
             }
-            .overlay(alignment: .topTrailing) {
-                if mode != .none {
-                    checkmark(comic.id).padding(12).allowsHitTesting(false)
-                } else if let job, !isDownloaded, job.state.isRunning || job.state == .paused || job.state == .failed {
-                    ThumbnailProgressButton(job: job, tint: store.preferences.accent) {
-                        if job.state.isRunning { store.engine.pause(job.id) }
-                        else { requestDownload([comic], anchor: anchor, resume: job.id) }
-                    }.padding(3)
-                }
+
+            // The menu lifts the face for its preview. Keep live job controls
+            // outside that view so updates remain visible as the menu closes.
+            if mode != .none {
+                checkmark(comic.id).padding(12).allowsHitTesting(false)
+            } else if let job, !isDownloaded, job.state.isRunning || job.state == .paused || job.state == .failed {
+                ThumbnailProgressButton(job: job, tint: store.preferences.accent) {
+                    if job.state.isRunning { store.engine.pause(job.id) }
+                    else { requestDownload([comic], anchor: anchor, resume: job.id) }
+                }.padding(3)
             }
+        }
             .opacity(tab == .recommendations && store.isPendingDislike(comic) ? 0.45 : 1)
             .accessibilityElement(children: .contain).accessibilityIdentifier("comicCard-" + comic.id)
             .popover(isPresented: deletionBinding(anchor), attachmentAnchor: .rect(.bounds)) { cardActionContent }
@@ -869,7 +873,7 @@ struct CoverPreview: View {
                 VStack(alignment: .leading, spacing: 16) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 18).fill(preferences.accent.opacity(0.12))
-                        if let image { Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 18)) }
+                        if let image { Image(uiImage: image).resizable().scaledToFit().comicImageBrightness().clipShape(RoundedRectangle(cornerRadius: 18)) }
                         else { ProgressView().controlSize(.large) }
                     }.frame(maxWidth: .infinity).frame(height: AppLayout(width: geometry.size.width, height: geometry.size.height).previewHeight)
                     Text(comic.title).font(.title2.bold())
@@ -893,7 +897,7 @@ struct CoverView: View {
     var body: some View {
         LinearGradient(colors: [preferences.accent.opacity(0.2), preferences.accent.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)
             .overlay {
-                if let image { Image(uiImage: image).resizable().scaledToFill() }
+                if let image { Image(uiImage: image).resizable().scaledToFill().comicImageBrightness() }
                 else { Image(systemName: "book.closed.fill").foregroundStyle(preferences.accent.opacity(0.6)) }
             }
             .clipped().accessibilityHidden(true)

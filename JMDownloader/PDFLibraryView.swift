@@ -4,6 +4,8 @@ import PDFKit
 
 struct DeveloperSettingsView: View {
     @ObservedObject var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         Form {
             Section {
@@ -28,6 +30,27 @@ struct DeveloperSettingsView: View {
                     preferences.thumbnailPreviewEnabled = enabled
                     store.savePreferences(preferences)
                 })).accessibilityIdentifier("enableThumbnailPreview")
+            }
+            Section("漫画亮度") {
+                let level = store.preferences.comicBrightnessLevel
+                Slider(value: Binding(get: { Double(level) }, set: { value in
+                    let next = Int(value.rounded())
+                    guard next != store.preferences.comicBrightnessLevel else { return }
+                    var preferences = store.preferences
+                    preferences.comicBrightness = next
+                    store.savePreferences(preferences)
+                }), in: 1...3, step: 1) {
+                    Text("漫画亮度")
+                } minimumValueLabel: {
+                    Text("1")
+                } maximumValueLabel: {
+                    Text("3")
+                }
+                .disabled(colorScheme != .dark)
+                .accessibilityValue("\(level) 档")
+                .accessibilityIdentifier("comicBrightnessSlider")
+                Text(colorScheme == .dark ? "\(level) 档 · \(Int(store.preferences.comicBrightnessMultiplier * 100))% 亮度" : "仅在深色模式下可调整")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
         }.navigationTitle("开发者功能")
     }
@@ -132,7 +155,7 @@ struct PDFLibraryView: View {
     var body: some View {
         let displayed = visible
         return VStack(spacing: 6) {
-            HStack {
+            HStack(spacing: 18) {
                 Button { searchVisible.toggle(); searchFocused = searchVisible } label: { Label("搜索", systemImage: "magnifyingglass") }
                     .accessibilityIdentifier("openLocalPDFSearch")
                 Spacer()
@@ -140,9 +163,9 @@ struct PDFLibraryView: View {
                     Menu {
                         Picker("排序", selection: $sort) { ForEach(PDFSort.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     } label: { Label("更多", systemImage: "ellipsis.circle") }
+                    .accessibilityIdentifier("localPDFMore")
                 }.equatable()
-            }.font(.subheadline.weight(.medium)).frame(minHeight: 32)
-                .tint(.primary).foregroundStyle(.primary).padding(.horizontal, layout.sideInset)
+            }.libraryControlRow().tint(.primary).padding(.horizontal, layout.sideInset)
             if searchVisible {
                 LibrarySearchField(prompt: "漫画名、JM 号或 #标签", query: $query,
                                    focused: $searchFocused, fieldID: "localPDFSearch",
@@ -162,7 +185,7 @@ struct PDFLibraryView: View {
                     Text("\(displayed.count) 个 PDF · 根目录").font(.caption).foregroundStyle(.secondary).padding(.vertical)
                 }.padding(.top, 8).padding(.horizontal, layout.sideInset).padding(.bottom, 48)
             }.scrollIndicators(.hidden).libraryTopFade(12).refreshable { await reload() }
-        }.padding(.top, 4).scrollDismissesKeyboard(.interactively)
+        }.scrollDismissesKeyboard(.interactively)
             .task { await reload() }
             .onChangeCompat(of: scenePhase) { _, phase in if phase == .active { Task { await reload() } } }
             .alert("操作未完成", isPresented: Binding(get: { actionFailure != nil }, set: { if !$0 { actionFailure = nil } })) {
@@ -395,7 +418,7 @@ private struct PDFPageImage: View {
     @State private var failure: String?
     var body: some View {
         Group {
-            if let image { Image(decorative: image, scale: 1).resizable().scaledToFit() }
+            if let image { Image(decorative: image, scale: 1).resizable().scaledToFit().comicImageBrightness() }
             else if let failure { Text(failure).font(.caption).foregroundStyle(.secondary).padding() }
             else { ProgressView().frame(maxWidth: .infinity, minHeight: 64) }
         }.task(id: url.path + ":\(index):\(width)") {

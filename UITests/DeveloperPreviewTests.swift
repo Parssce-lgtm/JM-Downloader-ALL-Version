@@ -24,6 +24,12 @@ final class DeveloperPreviewTests: XCTestCase {
             }
             XCTAssertEqual(toggle.value as? String, "1", "Switch did not turn on: \(id)")
         }
+        let brightness = app.sliders["comicBrightnessSlider"]
+        XCTAssertTrue(brightness.waitForExistence(timeout: 5))
+        XCTAssertTrue(brightness.isEnabled)
+        XCTAssertTrue(app.staticTexts["3 档 · 100% 亮度"].exists)
+        brightness.adjust(toNormalizedSliderPosition: 0.5)
+        XCTAssertTrue(app.staticTexts["2 档 · 70% 亮度"].waitForExistence(timeout: 3))
         app.buttons["BackButton"].tap()
         app.buttons["完成"].tap()
         tabs.buttons["漫画推荐"].tap()
@@ -48,7 +54,17 @@ final class DeveloperPreviewTests: XCTestCase {
         XCTAssertTrue(online.waitForExistence(timeout: 5)); online.tap()
         XCTAssertTrue(app.staticTexts["没有可预览的图片。"].waitForExistence(timeout: 10))
         app.buttons["完成"].tap()
+        let newCard = app.descendants(matching: .any)["comicCard-10005"].firstMatch
+        XCTAssertTrue(newCard.waitForExistence(timeout: 5))
+        newCard.press(forDuration: 1)
+        app.buttons["下载漫画"].tap()
+        XCTAssertTrue(app.buttons["thumbnailProgress-10005"].waitForExistence(timeout: 3))
+        let recommendationSearch = app.buttons["openComicSearch"].frame
         tabs.buttons["PDF 预览"].tap()
+        let pdfSearch = app.buttons["openLocalPDFSearch"]
+        XCTAssertTrue(pdfSearch.waitForExistence(timeout: 5))
+        XCTAssertEqual(pdfSearch.frame.minX, recommendationSearch.minX, accuracy: 2)
+        XCTAssertEqual(pdfSearch.frame.midY, recommendationSearch.midY, accuracy: 2)
         XCTAssertTrue(app.buttons["localPDF-连续阅读检查 [JMComic 90001].pdf"].waitForExistence(timeout: 10))
     }
 }

@@ -68,7 +68,7 @@ private struct OnlinePageView: View {
     var body: some View {
         Color.clear.aspectRatio(aspect, contentMode: .fit)
             .overlay {
-                if let image { Image(decorative: image, scale: 1).resizable().scaledToFit() }
+                if let image { Image(decorative: image, scale: 1).resizable().scaledToFit().comicImageBrightness() }
                 else if let failure {
                     VStack { Text(failure).font(.caption); Button("重试此页") { retry += 1 } }.padding()
                 } else { ProgressView() }

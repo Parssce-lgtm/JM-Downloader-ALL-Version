@@ -185,6 +185,16 @@ struct Preferences: Codable, Equatable, Sendable {
     var previewEnabled: Bool? = nil
     var onlinePreviewEnabled: Bool? = nil
     var thumbnailPreviewEnabled: Bool? = nil
+    var comicBrightness: Int? = nil
+
+    var comicBrightnessLevel: Int { min(3, max(1, comicBrightness ?? 3)) }
+    var comicBrightnessMultiplier: Double {
+        switch comicBrightnessLevel {
+        case 1: 0.5
+        case 2: 0.7
+        default: 1
+        }
+    }
     @discardableResult mutating func restoreRootDirectoryDefault() -> Bool {
         guard rootDirectoryDefaultRestored != true else { return false }
         storageRootBookmark = nil; directoryBookmark = nil

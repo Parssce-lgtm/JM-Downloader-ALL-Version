@@ -33,6 +33,7 @@ struct JMDownloaderApp: App {
             appContent
                 .tint(navigation.configuration.preferences.accent)
                 .preferredColorScheme(navigation.configuration.preferences.colorScheme)
+                .environment(\.comicBrightnessMultiplier, navigation.configuration.preferences.comicBrightnessMultiplier)
                 .task { store.start() }
                 .onChangeCompat(of: scenePhase) { _, phase in
                     if phase == .active { store.becameActive() }
