@@ -292,7 +292,9 @@ private struct LibraryModuleView: View {
     private var libraryPane: some View {
         let displayed = comics
         let downloaded = store.downloadedComicKeys
-        let running = Set(store.jobs.lazy.filter { $0.owner == store.account && $0.state.isRunning }.map { DownloadCatalog.key($0.comic) })
+        let accountJobs = Dictionary(store.jobs.lazy.filter { $0.owner == store.account }.map {
+            (DownloadCatalog.key($0.comic), $0)
+        }, uniquingKeysWith: { $0.state.sortPriority <= $1.state.sortPriority ? $0 : $1 })
         return VStack(spacing: 0) {
             ScrollViewReader { reader in
             ScrollView {
@@ -304,8 +306,11 @@ private struct LibraryModuleView: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: store.preferences.thumbnailPreviewEnabled == true ? 3 : 1), spacing: 9) {
                         ForEach(displayed) { comic in
                             let key = DownloadCatalog.key(comic)
-                            if store.preferences.thumbnailPreviewEnabled == true { thumbnailCard(comic) }
-                            else { comicRow(comic, isDownloaded: downloaded.contains(key), isRunning: running.contains(key)) }
+                            if store.preferences.thumbnailPreviewEnabled == true {
+                                thumbnailCard(comic, job: accountJobs[key], isDownloaded: downloaded.contains(key))
+                            } else {
+                                comicRow(comic, isDownloaded: downloaded.contains(key), isRunning: accountJobs[key]?.state.isRunning == true)
+                            }
                         }
                     }
                     if globalSearch && searchState.page > 0 {
@@ -406,20 +411,34 @@ private struct LibraryModuleView: View {
             }
         }.frame(maxWidth: .infinity).padding(.vertical, 20)
     }
-    private func thumbnailCard(_ comic: Comic) -> some View {
-        let coverWidth = max(1, (layout.cardWidth - 18) / 3 - 12)
+    private func thumbnailCard(_ comic: Comic, job: DownloadJob?, isDownloaded: Bool) -> some View {
+        let anchor = "library:" + DownloadCatalog.key(comic)
+        let canDownload = !isDownloaded && job?.state.isRunning != true
         return Button { if mode != .none { toggle(comic.id) } else { previewComic = comic } } label: {
-            VStack(spacing: 6) {
+            ComicThumbnailFace(title: comic.title, cardWidth: layout.thumbnailCardWidth) {
                 CoverView(comic: comic, preferences: store.preferences)
-                    .frame(width: coverWidth, height: max(100, coverWidth * 1.4)).clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .overlay(alignment: .topTrailing) { if mode != .none { checkmark(comic.id).padding(4) } }
-                Text(comic.title).font(.caption).lineLimit(1).frame(width: coverWidth, alignment: .leading)
-            }.padding(6).modifier(ComicCardStyle())
+            }
         }.buttonStyle(.plain)
+            .contextMenu {
+                if mode == .none && canDownload {
+                    AppButton("下载漫画", systemImage: "arrow.down") { requestDownload([comic], anchor: anchor) }
+                        .disabled(store.scanningDownloads)
+                }
+                comicMenu(comic, anchor: anchor)
+            }
+            .overlay(alignment: .topTrailing) {
+                if mode != .none {
+                    checkmark(comic.id).padding(12).allowsHitTesting(false)
+                } else if let job, !isDownloaded, job.state.isRunning || job.state == .paused || job.state == .failed {
+                    ThumbnailProgressButton(job: job, tint: store.preferences.accent) {
+                        if job.state.isRunning { store.engine.pause(job.id) }
+                        else { requestDownload([comic], anchor: anchor, resume: job.id) }
+                    }.padding(3)
+                }
+            }
             .opacity(tab == .recommendations && store.isPendingDislike(comic) ? 0.45 : 1)
-            .accessibilityIdentifier("comicCard-" + comic.id)
-            .contextMenu { comicMenu(comic, anchor: "library:" + DownloadCatalog.key(comic)) }
+            .accessibilityElement(children: .contain).accessibilityIdentifier("comicCard-" + comic.id)
+            .popover(isPresented: deletionBinding(anchor), attachmentAnchor: .rect(.bounds)) { cardActionContent }
     }
     private func comicRow(_ comic: Comic, isDownloaded: Bool, isRunning: Bool) -> some View {
         HStack(spacing: 10) {
@@ -880,17 +899,20 @@ struct CoverView: View {
     let preferences: Preferences
     @State private var image: UIImage?
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [preferences.accent.opacity(0.2), preferences.accent.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            if let image { Image(uiImage: image).resizable().scaledToFill() }
-            else { Image(systemName: "book.closed.fill").foregroundStyle(preferences.accent.opacity(0.6)) }
-        }.clipped().accessibilityHidden(true)
+        LinearGradient(colors: [preferences.accent.opacity(0.2), preferences.accent.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay {
+                if let image { Image(uiImage: image).resizable().scaledToFill() }
+                else { Image(systemName: "book.closed.fill").foregroundStyle(preferences.accent.opacity(0.6)) }
+            }
+            .clipped().accessibilityHidden(true)
             .task(id: DownloadCatalog.key(comic)) {
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("--ui-fixture-v120") {
-                    image = UIGraphicsImageRenderer(size: CGSize(width: 90, height: 120)).image { context in
+                    let varied = ProcessInfo.processInfo.arguments.contains("--thumbnail-layout-fixture")
+                    let size = !varied ? CGSize(width: 90, height: 120) : (comic.id == "10002" ? CGSize(width: 360, height: 90) : CGSize(width: 90, height: 300))
+                    image = UIGraphicsImageRenderer(size: size).image { context in
                         let color: UIColor = comic.id == "10001" ? .systemBlue : (comic.id == "10002" ? .systemOrange : .systemGreen)
-                        color.setFill(); context.fill(CGRect(x: 0, y: 0, width: 90, height: 120))
+                        color.setFill(); context.fill(CGRect(origin: .zero, size: size))
                     }
                     return
                 }

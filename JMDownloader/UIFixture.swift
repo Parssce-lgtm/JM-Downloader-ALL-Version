@@ -75,6 +75,13 @@ extension AppStore {
             jobs.append(DownloadJob(owner: account, comic: Comic(id: "10005", title: "正在读取章节的漫画"), state: .preparing))
             jobs.append(DownloadJob(owner: account, comic: Comic(id: "10006", title: "新开始下载的漫画"), state: .downloading))
         }
+        if ProcessInfo.processInfo.arguments.contains("--thumbnail-layout-fixture"), comics.count > 4 {
+            let page = PageAsset(url: URL(string: "https://fixture.invalid/image")!, chapterID: "0", filename: "image", scrambleID: Int.max)
+            jobs[2].pages = Array(repeating: page, count: 4)
+            jobs[2].finished = [0]
+            jobs.append(DownloadJob(owner: account, comic: comics[3], state: .exporting,
+                                    pages: Array(repeating: page, count: 4), finished: Set(0..<4), renderedPages: 1))
+        }
         loadRecommendations(silently: true)
         if ProcessInfo.processInfo.arguments.contains("--favorite-loading-fixture") { refreshFavorites(silently: true) }
         if ProcessInfo.processInfo.arguments.contains("--progress-stress-fixture"), let id = jobs.last?.id {

@@ -48,6 +48,7 @@ struct AppLayout: Equatable {
         max(min(24, max(16, contentWidth * 0.05)), min(24, max(0, bottomSafeArea) * 0.5 + 3))
     }
     var cardWidth: CGFloat { max(0, contentWidth - sideInset * 2) }
+    var thumbnailCardWidth: CGFloat { max(13, (cardWidth - 18) / 3) }
     var previewHeight: CGFloat { max(140, min(420, height * 0.65)) }
 }
 private struct AppLayoutKey: EnvironmentKey {
