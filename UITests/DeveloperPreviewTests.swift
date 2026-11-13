@@ -28,8 +28,22 @@ final class DeveloperPreviewTests: XCTestCase {
         XCTAssertTrue(brightness.waitForExistence(timeout: 5))
         XCTAssertTrue(brightness.isEnabled)
         XCTAssertTrue(app.staticTexts["3 档 · 100% 亮度"].exists)
+        brightness.adjust(toNormalizedSliderPosition: 0)
+        XCTAssertTrue(app.staticTexts["1 档 · 50% 亮度"].waitForExistence(timeout: 3))
+        brightness.adjust(toNormalizedSliderPosition: 1)
+        XCTAssertTrue(app.staticTexts["3 档 · 100% 亮度"].waitForExistence(timeout: 3))
         brightness.adjust(toNormalizedSliderPosition: 0.5)
         XCTAssertTrue(app.staticTexts["2 档 · 70% 亮度"].waitForExistence(timeout: 3))
+        let onlinePreview = app.switches["enableOnlinePreview"]
+        let thumb = onlinePreview.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5))
+        thumb.tap()
+        XCTAssertEqual(onlinePreview.value as? String, "0")
+        let settings = XCTAttachment(screenshot: app.screenshot())
+        settings.name = "developer-settings-dark-switches"
+        settings.lifetime = .keepAlways
+        add(settings)
+        thumb.tap()
+        XCTAssertEqual(onlinePreview.value as? String, "1")
         app.buttons["BackButton"].tap()
         app.buttons["完成"].tap()
         tabs.buttons["漫画推荐"].tap()

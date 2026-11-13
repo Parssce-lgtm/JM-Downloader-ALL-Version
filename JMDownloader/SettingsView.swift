@@ -31,7 +31,7 @@ struct SettingsView: View {
                         .accessibilityIdentifier("developerSettings")
                 }
                 Section("关于") {
-                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "37"))")
+                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "38"))")
                     LabeledContent("系统", value: AppAppearance.systemDescription)
                     NavigationLink("第三方许可") {
                         ScrollView {
@@ -120,7 +120,7 @@ struct AccountSettingsView: View {
                 if store.connected { Label("当前账号：\(store.displayAccount)", systemImage: "checkmark.seal.fill").foregroundStyle(.primary) }
                 TextField("账号", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField("密码", text: $password).textContentType(.password)
-                Toggle("记住账号", isOn: $draft.remember)
+                Toggle("记住账号", isOn: $draft.remember).settingsSwitchTint()
                 Button {
                     guard saveDraft() else { return }
                     let target = store.platform, name = username, secret = password
@@ -182,13 +182,13 @@ struct AccountSettingsView: View {
                 Button { store.refreshFavorites() } label: {
                     HStack { Label("刷新收藏", systemImage: "arrow.clockwise"); Spacer(); if store.refreshing { ProgressView() } }
                 }.disabled(store.refreshing || !store.connected)
-                Toggle("刷新收藏后自动下载", isOn: $draft.autoDownload)
+                Toggle("刷新收藏后自动下载", isOn: $draft.autoDownload).settingsSwitchTint()
                 NavigationLink {
                     DownloadDirectoryControls(bookmark: $draft.directoryBookmark, name: $draft.directoryName)
                 } label: { LabeledContent("下载目录", value: draft.directoryName) }
                     .accessibilityIdentifier("downloadDirectorySettings")
-                Toggle("隐藏已完成任务", isOn: $draft.hideCompleted)
-                Toggle("隐藏已删除任务", isOn: $draft.hideDeleted)
+                Toggle("隐藏已完成任务", isOn: $draft.hideCompleted).settingsSwitchTint()
+                Toggle("隐藏已删除任务", isOn: $draft.hideDeleted).settingsSwitchTint()
             }
             Section {
                 Text("密码仅存于此设备的系统钥匙串。关闭“记住账号”会移除此应用保存的所有账号密码。删除下载任务会保留已导出的 PDF。")

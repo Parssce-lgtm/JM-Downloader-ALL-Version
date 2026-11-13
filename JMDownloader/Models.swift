@@ -188,8 +188,10 @@ struct Preferences: Codable, Equatable, Sendable {
     var comicBrightness: Int? = nil
 
     var comicBrightnessLevel: Int { min(3, max(1, comicBrightness ?? 3)) }
-    var comicBrightnessMultiplier: Double {
-        switch comicBrightnessLevel {
+    var comicBrightnessMultiplier: Double { Self.comicBrightnessMultiplier(for: comicBrightnessLevel) }
+
+    static func comicBrightnessMultiplier(for level: Int) -> Double {
+        switch level {
         case 1: 0.5
         case 2: 0.7
         default: 1

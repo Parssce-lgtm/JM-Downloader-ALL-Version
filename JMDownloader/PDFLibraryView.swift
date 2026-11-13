@@ -4,7 +4,6 @@ import PDFKit
 
 struct DeveloperSettingsView: View {
     @ObservedObject var store: AppStore
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Form {
@@ -13,7 +12,7 @@ struct DeveloperSettingsView: View {
                     var preferences = store.preferences
                     preferences.previewEnabled = enabled
                     store.savePreferences(preferences)
-                })).accessibilityIdentifier("enablePDFPreview")
+                })).settingsSwitchTint().accessibilityIdentifier("enablePDFPreview")
                 Text("开启后，顶部最左侧显示 PDF 预览。将 PDF 漫画放入“文件 → 我的 iPhone → JM downloader”的根目录，无需新建文件夹。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -22,37 +21,68 @@ struct DeveloperSettingsView: View {
                     var preferences = store.preferences
                     preferences.onlinePreviewEnabled = enabled
                     store.savePreferences(preferences)
-                })).accessibilityIdentifier("enableOnlinePreview")
+                })).settingsSwitchTint().accessibilityIdentifier("enableOnlinePreview")
             }
             Section {
                 Toggle("缩略图预览", isOn: Binding(get: { store.preferences.thumbnailPreviewEnabled == true }, set: { enabled in
                     var preferences = store.preferences
                     preferences.thumbnailPreviewEnabled = enabled
                     store.savePreferences(preferences)
-                })).accessibilityIdentifier("enableThumbnailPreview")
+                })).settingsSwitchTint().accessibilityIdentifier("enableThumbnailPreview")
             }
             Section("漫画亮度") {
-                let level = store.preferences.comicBrightnessLevel
-                Slider(value: Binding(get: { Double(level) }, set: { value in
-                    let next = Int(value.rounded())
-                    guard next != store.preferences.comicBrightnessLevel else { return }
-                    var preferences = store.preferences
-                    preferences.comicBrightness = next
-                    store.savePreferences(preferences)
-                }), in: 1...3, step: 1) {
-                    Text("漫画亮度")
-                } minimumValueLabel: {
-                    Text("1")
-                } maximumValueLabel: {
-                    Text("3")
-                }
-                .disabled(colorScheme != .dark)
-                .accessibilityValue("\(level) 档")
-                .accessibilityIdentifier("comicBrightnessSlider")
-                Text(colorScheme == .dark ? "\(level) 档 · \(Int(store.preferences.comicBrightnessMultiplier * 100))% 亮度" : "仅在深色模式下可调整")
-                    .font(.footnote).foregroundStyle(.secondary)
+                ComicBrightnessSlider(store: store)
             }
         }.navigationTitle("开发者功能")
+    }
+}
+
+private struct ComicBrightnessSlider: View {
+    let store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var position: Double
+    @State private var isEditing = false
+
+    init(store: AppStore) {
+        self.store = store
+        _position = State(initialValue: Double(store.preferences.comicBrightnessLevel))
+    }
+
+    private var level: Int { Int(position.rounded()) }
+
+    var body: some View {
+        Slider(value: $position, in: 1...3) {
+            Text("漫画亮度")
+        } minimumValueLabel: {
+            Text("1")
+        } maximumValueLabel: {
+            Text("3")
+        } onEditingChanged: { editing in
+            isEditing = editing
+            if !editing { saveLevel() }
+        }
+        .settingsSwitchTint()
+        .disabled(colorScheme != .dark)
+        .accessibilityValue("\(level) 档")
+        .accessibilityIdentifier("comicBrightnessSlider")
+        .onChangeCompat(of: position) { _, _ in
+            if !isEditing { saveLevel() }
+        }
+        let percent = Int(Preferences.comicBrightnessMultiplier(for: level) * 100)
+        Text(colorScheme == .dark ? "\(level) 档 · \(percent)% 亮度" : "仅在深色模式下可调整")
+            .font(.footnote).foregroundStyle(.secondary)
+    }
+
+    private func saveLevel() {
+        guard colorScheme == .dark else { return }
+        let selected = level
+        if position != Double(selected) { position = Double(selected) }
+        guard selected != store.preferences.comicBrightnessLevel else { return }
+        var preferences = store.preferences
+        preferences.comicBrightness = selected
+        if !store.savePreferences(preferences) {
+            position = Double(store.preferences.comicBrightnessLevel)
+        }
     }
 }
 

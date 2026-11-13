@@ -128,6 +128,9 @@ private struct ComicImageBrightness: ViewModifier {
 
 enum AppFeedback { case success, error }
 extension View {
+    // Separate the neutral track from the native white thumb.
+    func settingsSwitchTint() -> some View { tint(Color(white: 0.5)) }
+
     func comicImageBrightness() -> some View { modifier(ComicImageBrightness()) }
 
     func libraryControlRow() -> some View {
