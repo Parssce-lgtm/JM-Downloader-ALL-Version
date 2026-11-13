@@ -75,6 +75,7 @@ final class DeveloperPreviewTests: XCTestCase {
         XCTAssertEqual(b.frame.minY, c.frame.minY, accuracy: 2)
         XCTAssertLessThan(a.frame.maxX, b.frame.minX)
         XCTAssertLessThan(b.frame.maxX, c.frame.minX)
+        XCTAssertFalse(app.staticTexts["列表漫画 4"].exists)
         let downloading = app.buttons["thumbnailProgress-10002"]
         let exporting = app.buttons["thumbnailProgress-10004"]
         XCTAssertEqual(downloading.value as? String, "下载中 25%")
@@ -95,7 +96,14 @@ final class DeveloperPreviewTests: XCTestCase {
         newCard.press(forDuration: 1)
         app.buttons["下载漫画"].tap()
         XCTAssertTrue(app.buttons["thumbnailProgress-10005"].waitForExistence(timeout: 3))
-        let recommendationSearch = app.buttons["openComicSearch"].frame
+        let searchButton = app.buttons["openComicSearch"]
+        let recommendationSearch = searchButton.frame
+        searchButton.tap()
+        XCTAssertTrue(app.textFields["comicSearchField"].waitForExistence(timeout: 5))
+        let searchShot = XCTAttachment(screenshot: app.screenshot())
+        searchShot.name = "dark-search-outline"
+        searchShot.lifetime = .keepAlways
+        add(searchShot)
         tabs.buttons["PDF 预览"].tap()
         let pdfSearch = app.buttons["openLocalPDFSearch"]
         XCTAssertTrue(pdfSearch.waitForExistence(timeout: 5))

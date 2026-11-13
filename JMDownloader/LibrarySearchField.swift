@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct LibrarySearchField: View {
+    @Environment(\.colorScheme) private var colorScheme
     let prompt: String
     @Binding var query: String
     let focused: FocusState<Bool>.Binding
@@ -34,5 +35,11 @@ struct LibrarySearchField: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(.background, in: Capsule())
+        .overlay {
+            if colorScheme == .dark {
+                Capsule().strokeBorder(.white.opacity(0.35), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 }

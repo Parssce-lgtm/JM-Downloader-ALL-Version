@@ -196,7 +196,7 @@ struct PDFLibraryView: View {
                     Menu {
                         Picker("排序", selection: $sort) { ForEach(PDFSort.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                         Divider()
-                        PreviewModeMenuButton(store: store, usesThumbnails: usesThumbnails)
+                        PreviewModeMenuButton(store: store, usesThumbnails: usesThumbnails, showsIcon: false)
                     } label: { Label("更多", systemImage: "ellipsis.circle") }
                     .menuOrder(.fixed)
                     .accessibilityIdentifier("localPDFMore")
@@ -248,7 +248,7 @@ struct PDFLibraryView: View {
     private func pdfRow(_ file: LocalPDF) -> some View {
         Button { sheet = .reader(file) } label: {
             if usesThumbnails {
-                ComicThumbnailFace(title: file.title, cardWidth: layout.thumbnailCardWidth) {
+                ComicThumbnailFace(cardWidth: layout.thumbnailCardWidth) {
                     PDFPageImage(url: file.url, index: 0, width: 360)
                 }
             } else {
@@ -264,7 +264,7 @@ struct PDFLibraryView: View {
             }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
             }
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).accessibilityLabel(file.title)
             .opacity(library.isDisliked(file.id) ? 0.42 : 1)
             .accessibilityIdentifier("localPDF-" + file.url.lastPathComponent)
             .accessibilityValue(library.isDisliked(file.id) ? "不喜欢" : "")

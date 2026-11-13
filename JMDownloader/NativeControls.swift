@@ -26,12 +26,19 @@ struct LibraryMenuState: Equatable {
 struct PreviewModeMenuButton: View {
     let store: AppStore
     let usesThumbnails: Bool
+    var showsIcon = true
 
     var body: some View {
-        AppButton("切换预览方式", systemImage: usesThumbnails ? "list.bullet" : "square.grid.3x3") {
+        Button {
             var preferences = store.preferences
             preferences.thumbnailPreviewEnabled = !(preferences.thumbnailPreviewEnabled == true)
             store.savePreferences(preferences)
+        } label: {
+            if showsIcon {
+                Label("切换预览方式", systemImage: usesThumbnails ? "list.bullet" : "square.grid.3x3")
+            } else {
+                Text("切换预览方式")
+            }
         }
         .accessibilityValue(usesThumbnails ? "缩略图" : "列表")
         .accessibilityIdentifier("switchPreviewMode")

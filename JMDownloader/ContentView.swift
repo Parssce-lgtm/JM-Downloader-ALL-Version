@@ -224,7 +224,10 @@ private struct LibraryModuleView: View {
     var body: some View {
         VStack(spacing: 6) {
             if tab == .downloads { queueControls.tint(.primary).foregroundStyle(.primary).padding(.horizontal, layout.sideInset) }
-            else { toolsPane.tint(.primary).foregroundStyle(.primary).padding(.horizontal, layout.sideInset) }
+            else {
+                toolsPane.frame(minHeight: comics.isEmpty ? AppLayout.statusHeaderHeight : nil, alignment: .top)
+                    .tint(.primary).foregroundStyle(.primary).padding(.horizontal, layout.sideInset)
+            }
             if tab == .downloads { queuePane }
             else { libraryPane }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -394,28 +397,43 @@ private struct LibraryModuleView: View {
             .popover(isPresented: deletionBinding("selection"), attachmentAnchor: .rect(.bounds)) { cardActionContent }
     }
     private var emptyLibrary: some View {
-        VStack(spacing: 8) {
-            LibraryStatusIcon(state: busy ? (tab == .favorites && !globalSearch ? .loading : .searching) : (failed ? (failureKind == .network ? .disconnected : .failed) : .empty), accent: store.preferences.accent)
-            Text(busy ? (tab == .favorites && !globalSearch ? "正在加载" : "正在搜索…") : (failed ? (failureKind == .network ? "网络已断开" : "加载失败") : "这里还没有漫画")).font(.headline)
-                .accessibilityIdentifier(busy ? "librarySearching" : (failed ? (failureKind == .network ? "libraryDisconnected" : "libraryFailed") : "libraryEmpty"))
+        let state: LibraryStatusIcon.Status
+        let title: String
+        let identifier: String
+        if busy {
+            let loadingFavorites = tab == .favorites && !globalSearch
+            state = loadingFavorites ? .loading : .searching
+            title = loadingFavorites ? "正在加载" : "正在搜索…"
+            identifier = "librarySearching"
+        } else if failed {
+            let disconnected = failureKind == .network
+            state = disconnected ? .disconnected : .failed
+            title = disconnected ? "网络已断开" : "加载失败"
+            identifier = disconnected ? "libraryDisconnected" : "libraryFailed"
+        } else {
+            state = .empty
+            title = "这里还没有漫画"
+            identifier = "libraryEmpty"
+        }
+        return LibraryStatusMessage(state: state, title: title, identifier: identifier) {
             if !busy && failed && !store.connected {
                 Button("前往账号设置") { onSettings() }.buttonStyle(.bordered)
             } else if !busy && !failed {
                 Text(globalSearch ? "试试其他漫画名、编号或标签" : (tab == .recommendations && store.favorites.isEmpty ? "收藏漫画后，会根据收藏标签推荐" : "已下载漫画默认收起，可在更多中查看"))
-                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
-        }.frame(maxWidth: .infinity).padding(.vertical, 20)
+        }
     }
     private func thumbnailCard(_ comic: Comic, job: DownloadJob?, isDownloaded: Bool) -> some View {
         let anchor = "library:" + DownloadCatalog.key(comic)
         let canDownload = !isDownloaded && job?.state.isRunning != true
         return ZStack(alignment: .topTrailing) {
             Button { if mode != .none { toggle(comic.id) } else { previewComic = comic } } label: {
-                ComicThumbnailFace(title: comic.title, cardWidth: layout.thumbnailCardWidth) {
+                ComicThumbnailFace(cardWidth: layout.thumbnailCardWidth) {
                     CoverView(comic: comic, preferences: store.preferences)
                 }
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(comic.title)
             .contextMenu {
                 if mode == .none && canDownload {
                     AppButton("下载漫画", systemImage: "arrow.down") {
@@ -476,7 +494,7 @@ private struct LibraryModuleView: View {
             .popover(isPresented: deletionBinding("library:" + DownloadCatalog.key(comic)), attachmentAnchor: .rect(.bounds)) { cardActionContent }
     }
     private var queueControls: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             HStack {
                 AppButton("全部开始", systemImage: "play.fill") { store.startAll() }.accessibilityIdentifier("startAll")
                 Spacer()
@@ -495,31 +513,29 @@ private struct LibraryModuleView: View {
                     .accessibilityLabel("任务操作")
                     .popover(isPresented: deletionBinding("queue"), attachmentAnchor: .rect(.bounds)) { cardActionContent }
                 }.equatable()
-            }.font(.subheadline.weight(.medium))
+            }.libraryControlRow()
             HStack {
                 Label("漫画下载状态", systemImage: "arrow.down.to.line.compact").font(.headline)
                 Spacer()
                 Text("\(tasks.count) 个任务").font(.caption).foregroundStyle(.secondary)
-            }
+            }.frame(minHeight: AppLayout.libraryControlRowHeight)
             if mode != .none { selectionBar }
-        }.padding(.vertical, 3)
+        }
     }
     private var queuePane: some View {
         let displayed = tasks
         return VStack(spacing: 0) {
             ScrollViewReader { reader in
             ScrollView {
-                LazyVStack(spacing: 10) {
+                LazyVStack(spacing: 9) {
                     Color.clear.frame(height: 0).id("queueTop")
                     if displayed.isEmpty {
-                        VStack(spacing: 10) {
-                            Image(systemName: "tray.and.arrow.down").font(.largeTitle).foregroundStyle(.tertiary)
-                            Text("下载队列空空的").font(.subheadline.weight(.medium))
-                            Text("选一本漫画开始，进度会显示在这里").font(.caption).foregroundStyle(.secondary)
-                        }.frame(maxWidth: .infinity).padding(.vertical, 30)
+                        LibraryStatusMessage(state: .queue, title: "下载队列空空的", identifier: "queueEmpty") {
+                            Text("选一本漫画开始，进度会显示在这里")
+                        }
                     }
                     ForEach(displayed) { job in jobRow(job) }
-                }.padding(.top, 6).padding(.horizontal, layout.sideInset).padding(.bottom, 100 + bottomInset)
+                }.padding(.top, 8).padding(.horizontal, layout.sideInset).padding(.bottom, 100 + bottomInset)
             }.scrollIndicators(.hidden).libraryScrollEdges()
                 .onChangeCompat(of: pageState.scrollToTopRequest) { _, _ in
                     withAnimation(.appTransition) { reader.scrollTo("queueTop", anchor: .top) }
@@ -685,37 +701,56 @@ struct ComicConfirmationPopover: View {
     }
 }
 
+private struct LibraryStatusMessage<Detail: View>: View {
+    let state: LibraryStatusIcon.Status
+    let title: String
+    let identifier: String
+    @ViewBuilder let detail: () -> Detail
+
+    var body: some View {
+        VStack(spacing: 8) {
+            LibraryStatusIcon(state: state)
+            Text(title).font(.headline).accessibilityIdentifier(identifier)
+            detail().font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .foregroundStyle(.primary)
+        .tint(.primary)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 20)
+    }
+}
+
 private struct LibraryStatusIcon: View {
-    enum Status { case loading, searching, disconnected, failed, empty }
+    enum Status { case queue, loading, searching, disconnected, failed, empty }
     let state: Status
-    let accent: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var rotating = false
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 20).fill(accent.opacity(0.09))
             switch state {
+            case .queue:
+                Image(systemName: "tray.and.arrow.down").font(.system(size: 28, weight: .medium))
             case .loading:
                 Image(systemName: "tray.and.arrow.down").font(.system(size: 28, weight: .medium))
                     .appPulse(active: !reduceMotion)
             case .searching:
-                Circle().stroke(accent.opacity(0.15), lineWidth: 2).padding(4)
-                Circle().trim(from: 0.05, to: 0.32).stroke(accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).padding(4)
+                Circle().stroke(Color.primary.opacity(0.15), lineWidth: 2).padding(4)
+                Circle().trim(from: 0.05, to: 0.32).stroke(Color.primary, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).padding(4)
                     .rotationEffect(.degrees(rotating && !reduceMotion ? 360 : 0))
                 Image(systemName: "book.closed").font(.system(size: 23, weight: .medium)).offset(x: -3, y: -2)
                 Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .bold)).offset(x: 12, y: 12)
             case .disconnected:
                 Image(systemName: "wifi.slash").font(.system(size: 27, weight: .medium)).offset(y: -5)
-                Capsule().fill(accent.opacity(0.3)).frame(width: 24, height: 3).offset(y: 20)
+                Capsule().fill(Color.primary.opacity(0.3)).frame(width: 24, height: 3).offset(y: 20)
             case .empty:
-                RoundedRectangle(cornerRadius: 4).stroke(accent.opacity(0.3), lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: 4).stroke(Color.primary.opacity(0.3), lineWidth: 1.5)
                     .frame(width: 23, height: 29).rotationEffect(.degrees(-14)).offset(x: -9, y: -1)
                 Image(systemName: "book.closed").font(.system(size: 28, weight: .medium)).offset(x: 5, y: 2)
             case .failed:
                 Image(systemName: "doc.text").font(.system(size: 27, weight: .medium)).offset(x: -4, y: -3)
                 Image(systemName: "xmark.circle.fill").font(.system(size: 17, weight: .semibold)).offset(x: 12, y: 13)
             }
-        }.foregroundStyle(accent).frame(width: state == .searching ? 78 : 62, height: state == .searching ? 78 : 62).accessibilityHidden(true)
+        }.symbolRenderingMode(.monochrome).foregroundStyle(.primary).frame(width: 62, height: 62).accessibilityHidden(true)
             .task(id: state == .searching && !reduceMotion) {
                 rotating = false
                 if state == .searching && !reduceMotion {

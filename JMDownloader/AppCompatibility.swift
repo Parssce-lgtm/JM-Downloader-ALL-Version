@@ -38,6 +38,8 @@ enum AppAppearance {
 
 // Layout uses the available safe-area viewport, not model names or inches.
 struct AppLayout: Equatable {
+    static let libraryControlRowHeight: CGFloat = 32
+    static let statusHeaderHeight = libraryControlRowHeight * 2 + 6
     let width: CGFloat
     let height: CGFloat
     var contentWidth: CGFloat { min(max(0, width), 600) }
@@ -134,7 +136,7 @@ extension View {
     func comicImageBrightness() -> some View { modifier(ComicImageBrightness()) }
 
     func libraryControlRow() -> some View {
-        font(.subheadline.weight(.medium)).foregroundStyle(.primary).frame(minHeight: 32)
+        font(.subheadline.weight(.medium)).foregroundStyle(.primary).frame(minHeight: AppLayout.libraryControlRowHeight)
     }
 
     @ViewBuilder func appTapAtLocation(_ action: @escaping (CGPoint) -> Void) -> some View {

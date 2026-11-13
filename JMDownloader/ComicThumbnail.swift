@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct ComicThumbnailFace<Cover: View>: View {
-    let title: String
     let cardWidth: CGFloat
     @ViewBuilder let cover: () -> Cover
 
@@ -9,21 +8,14 @@ struct ComicThumbnailFace<Cover: View>: View {
         let inset: CGFloat = 6
         let width = cardWidth - inset * 2
         let cardShape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        VStack(spacing: 6) {
-            Color.clear.frame(width: width, height: width * 1.5)
-                .overlay { cover() }
-                .clipShape(cardShape.inset(by: inset))
-            Text(title)
-                .font(.caption)
-                .lineLimit(1, reservesSpace: true)
-                .truncationMode(.tail)
-                .frame(width: width, alignment: .leading)
-        }
-        .padding(inset)
-        .frame(width: cardWidth)
-        .modifier(ComicCardStyle())
-        .clipShape(cardShape)
-        .contentShape(cardShape)
+        Color.clear.frame(width: width, height: width * 1.5)
+            .overlay { cover() }
+            .clipShape(cardShape.inset(by: inset))
+            .padding(inset)
+            .frame(width: cardWidth)
+            .modifier(ComicCardStyle())
+            .clipShape(cardShape)
+            .contentShape(cardShape)
     }
 }
 
