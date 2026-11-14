@@ -198,6 +198,7 @@ struct PDFLibraryView: View {
     @Environment(\.appLayout) private var layout
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var selectionGlass
     @State private var query = ""
     @State private var searchVisible = false
     @State private var sort: PDFSort = .time
@@ -270,11 +271,13 @@ struct PDFLibraryView: View {
                         Menu {
                             AppButton("选择", systemImage: "checkmark.circle") {
                                 searchFocused = false
-                                selecting = true
+                                withAnimation(selectionAnimation) { selecting = true }
                             }
-                            Toggle("分类", isOn: Binding(get: { library.arrangement.categorizes }, set: { enabled in
-                                updateArrangement { $0.categorizes = enabled }
-                            }))
+                            let categorized = library.arrangement.categorizes
+                            AppButton("分类", systemImage: categorized ? "checkmark" : "circle") {
+                                updateArrangement { $0.categorizes.toggle() }
+                            }
+                            .accessibilityValue(categorized ? "已开启" : "已关闭")
                             PreviewModeMenuButton(store: store, usesThumbnails: displaysThumbnails, showsIcon: false)
                                 .disabled(library.arrangement.categorizes)
                             Divider()
@@ -316,14 +319,19 @@ struct PDFLibraryView: View {
                         pdfGrid(remaining)
                     }
                     Text("\(displayed.count) 个 PDF · 根目录").font(.caption).foregroundStyle(.secondary).padding(.vertical)
-                }.padding(.top, 8).padding(.horizontal, layout.sideInset).padding(.bottom, 48)
+                }
+                .padding(.top, 8)
+                .padding(.horizontal, layout.sideInset)
+                .padding(.bottom, selecting ? max(48, bottomInset + 62) : 48)
             }.scrollIndicators(.hidden)
                 .refreshable { await reload() }
                 .libraryScrollEdges()
-            if selecting {
-                selectionBar(selected)
+        }
+            .overlay(alignment: .bottom) {
+                floatingSelectionControls(selected)
+                    .padding(.bottom, bottomInset + 6)
             }
-        }.scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.interactively)
             .modifier(AnchoredDeletionConfirmation(bottomInset: bottomInset, isPresented: Binding(
                 get: { deletion != nil }, set: { if !$0 { deletion = nil } }
             ), expandsFromBottomTrailing: deletion?.isBatch == true) {
@@ -444,17 +452,39 @@ struct PDFLibraryView: View {
         catch { actionFailure = error.localizedDescription }
     }
 
+    @ViewBuilder private func floatingSelectionControls(_ selected: [LocalPDF]) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *), !AppAppearance.forceTraditional {
+            GlassEffectContainer(spacing: 16) {
+                selectionControls(selected)
+            }
+        } else {
+            selectionControls(selected)
+        }
+        #else
+        selectionControls(selected)
+        #endif
+    }
+
+    @ViewBuilder private func selectionControls(_ selected: [LocalPDF]) -> some View {
+        if selecting {
+            selectionBar(selected)
+                .transition(reduceMotion ? .opacity :
+                    .scale(scale: 0.7, anchor: .bottom).combined(with: .offset(y: 12)).combined(with: .opacity))
+        }
+    }
+
     private func selectionBar(_ selected: [LocalPDF]) -> some View {
         HStack(spacing: 12) {
             if selected.isEmpty {
-                Button {} label: { selectionIcon("square.and.arrow.up") }
+                Button {} label: { selectionIcon("square.and.arrow.up", id: "share", enabled: false) }
                     .disabled(true)
                     .accessibilityLabel("分享")
             } else {
                 ShareLink(items: selected.map { SharedPDF(url: $0.url) }, preview: { pdf in
                     SharePreview(pdf.url.deletingPathExtension().lastPathComponent)
                 }) {
-                    selectionIcon("square.and.arrow.up")
+                    selectionIcon("square.and.arrow.up", id: "share", enabled: true)
                 }
                 .accessibilityLabel("分享")
                 .accessibilityIdentifier("shareSelectedPDFs")
@@ -463,11 +493,13 @@ struct PDFLibraryView: View {
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
                 .frame(maxWidth: .infinity)
+                .shadow(color: Color(uiColor: .systemBackground).opacity(0.9), radius: 3)
+                .allowsHitTesting(false)
                 .accessibilityIdentifier("pdfSelectionCount")
             Button(role: .destructive) {
                 deletion = PDFDeletionRequest(files: selected, isBatch: true)
             } label: {
-                selectionIcon("trash")
+                selectionIcon("trash", id: "delete", enabled: !selected.isEmpty)
             }
             .disabled(selected.isEmpty)
             .accessibilityLabel("删除所选 PDF")
@@ -476,23 +508,36 @@ struct PDFLibraryView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, layout.sideInset + 8)
-        .padding(.top, 8)
-        .padding(.bottom, max(10, bottomInset))
-        .background(.regularMaterial)
     }
 
-    private func selectionIcon(_ symbol: String) -> some View {
-        Image(systemName: symbol)
+    @ViewBuilder private func selectionIcon(_ symbol: String, id: String, enabled: Bool) -> some View {
+        let icon = Image(systemName: symbol)
             .font(.title3.weight(.medium))
-            .foregroundStyle(.primary)
+            .foregroundStyle(Color.primary.opacity(enabled ? 1 : 0.35))
             .frame(width: 46, height: 46)
-            .background(.regularMaterial, in: Circle())
             .contentShape(Circle())
+        #if compiler(>=6.2)
+        if #available(iOS 26, *), !AppAppearance.forceTraditional {
+            icon.glassEffect(.regular.interactive(enabled), in: Circle())
+                .glassEffectID(id, in: selectionGlass)
+                .glassEffectTransition(reduceMotion ? .identity : .materialize)
+        } else {
+            icon.background(.regularMaterial, in: Circle())
+        }
+        #else
+        icon.background(.regularMaterial, in: Circle())
+        #endif
     }
 
     private func finishSelection() {
-        selecting = false
-        selection.removeAll()
+        withAnimation(selectionAnimation) {
+            selecting = false
+            selection.removeAll()
+        }
+    }
+
+    private var selectionAnimation: Animation {
+        reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.32, dampingFraction: 0.85)
     }
 
     private func pdfRow(_ file: LocalPDF) -> some View {
