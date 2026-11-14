@@ -24,7 +24,7 @@ final class JMDownloaderUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         XCTAssertLessThan(confirm.frame.width, 200)
         attach(app, name: "43-compact-delete-confirmation-dark")
-        app.buttons["scrollToTop"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        app.buttons["openImageOCR"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(confirm.waitForDisappearance(timeout: 5))
         XCTAssertTrue(comic.exists)
     }
@@ -96,7 +96,10 @@ final class JMDownloaderUITests: XCTestCase {
         let scroll = app.scrollViews["libraryScroll-漫画收藏"]
         for _ in 0..<6 { scroll.swipeUp() }
         XCTAssertFalse(app.buttons["cover-10002"].isHittable)
-        app.buttons["scrollToTop"].tap()
+        app.buttons["openImageOCR"].press(forDuration: 0.7)
+        let scrollToTop = app.buttons["scrollToTop"]
+        XCTAssertTrue(scrollToTop.waitForExistence(timeout: 5))
+        scrollToTop.tap()
         XCTAssertTrue(app.buttons["cover-10002"].waitForExistence(timeout: 5))
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: app.buttons["cover-10002"])
         XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 5), .completed)
@@ -145,7 +148,7 @@ final class JMDownloaderUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["是否下载该漫画？"].exists)
         XCTAssertFalse(app.buttons["取消"].exists)
         attach(app, name: "34-excluded-download-single-confirmation")
-        app.buttons["scrollToTop"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        app.buttons["openImageOCR"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(confirm.waitForDisappearance(timeout: 5))
         XCTAssertEqual(app.staticTexts["jobState-10003"].label, "已暂停")
         app.buttons["resume-10003"].tap()
@@ -605,7 +608,10 @@ final class JMDownloaderUITests: XCTestCase {
         app.buttons["openComicSearch"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         app.textFields["comicSearchField"].typeText("AI")
-        app.buttons["scrollToTop"].tap()
+        app.buttons["openImageOCR"].press(forDuration: 0.7)
+        let scrollToTop = app.buttons["scrollToTop"]
+        XCTAssertTrue(scrollToTop.waitForExistence(timeout: 5))
+        scrollToTop.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForDisappearance(timeout: 3))
         XCTAssertTrue(app.textFields["comicSearchField"].exists)
         XCTAssertTrue(app.staticTexts["等待继续的漫画"].exists)

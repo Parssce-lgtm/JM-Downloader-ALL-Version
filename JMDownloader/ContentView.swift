@@ -12,8 +12,8 @@ struct ContentView: View {
     private var settingsIconColor: Color { colorScheme == .dark ? .white : .black }
     @State private var settings = false
     @State private var logHistory = false
-    @State private var showPDFWorkspace = false
-    @State private var workspaceSettings = false
+    @State private var showImageOCR = false
+    @State private var imageOCRSettings = false
     @State private var authorPage: ComicAuthorPage?
     @State private var tab: LibraryTab = .favorites
     @State private var bottomInset: CGFloat = 0
@@ -51,18 +51,6 @@ struct ContentView: View {
                     .accessibilityIdentifier("libraryPager")
             }.frame(maxWidth: layout.contentWidth).frame(maxWidth: .infinity)
                 .background(Color(uiColor: .systemGroupedBackground))
-                .overlay(alignment: .leading) {
-                    if tab == .preview {
-                        Color.clear.frame(width: 16)
-                            .contentShape(Rectangle())
-                            .accessibilityHidden(true)
-                            .gesture(DragGesture(minimumDistance: 20).onEnded { value in
-                                guard value.translation.width >= layout.width * 0.75,
-                                      abs(value.translation.height) < value.translation.width / 2 else { return }
-                                showPDFWorkspace = true
-                            })
-                    }
-                }
                 .overlay(alignment: .bottom) {
                     FloatingLibraryNotice(store: store, favorites: pageStates[.favorites]!, recommendations: pageStates[.recommendations]!, tab: tab, onLogs: { logHistory = true })
                         .padding(.horizontal, layout.noticeInset(bottomSafeArea: bottomInset))
@@ -76,9 +64,16 @@ struct ContentView: View {
                 ToolbarItem(placement: .principal) {
                     Button("JM downloader") {
                         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                        pageStates[tab]?.scrollToTopRequest += 1
+                        showImageOCR = true
                     }.font(.headline).foregroundStyle(.primary).buttonStyle(.plain)
-                        .accessibilityIdentifier("scrollToTop")
+                        .accessibilityIdentifier("openImageOCR")
+                        .accessibilityHint("进入 image OCR")
+                        .contextMenu {
+                            if tab != .preview {
+                                AppButton("返回顶部", systemImage: "arrow.up.to.line", action: scrollToTop)
+                                .accessibilityIdentifier("scrollToTop")
+                            }
+                        }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     settingsButton { settings = true }
@@ -86,25 +81,26 @@ struct ContentView: View {
             }
             .sheet(isPresented: $settings) { SettingsView(store: store) }
             .navigationDestination(isPresented: $logHistory) { LogHistoryView(store: store) }
-            .navigationDestination(isPresented: $showPDFWorkspace) {
+            .navigationDestination(isPresented: $showImageOCR) {
                 Color(uiColor: .systemGroupedBackground)
                     .ignoresSafeArea(edges: .bottom)
                     .accessibilityLabel("开发中")
-                    .accessibilityAction(.escape) { showPDFWorkspace = false }
-                    .gesture(DragGesture(minimumDistance: 28).onEnded { value in
-                        guard value.translation.width < -80,
-                              abs(value.translation.height) < -value.translation.width / 2 else { return }
-                        showPDFWorkspace = false
-                    })
-                    .navigationTitle("")
+                    .accessibilityAction(.escape) { showImageOCR = false }
+                    .navigationTitle("image OCR")
                     .navigationBarTitleDisplayMode(.inline)
                     .navigationBarBackButtonHidden()
                     .toolbar {
+                        ToolbarItem(placement: .principal) {
+                            Button("image OCR") { showImageOCR = false }
+                                .font(.headline).foregroundStyle(.primary).buttonStyle(.plain)
+                                .accessibilityHint("返回 JM downloader")
+                                .accessibilityIdentifier("closeImageOCR")
+                        }
                         ToolbarItem(placement: .navigationBarTrailing) {
-                            settingsButton { workspaceSettings = true }
+                            settingsButton { imageOCRSettings = true }
                         }
                     }
-                    .sheet(isPresented: $workspaceSettings) { SettingsView(store: store) }
+                    .sheet(isPresented: $imageOCRSettings) { SettingsView(store: store) }
             }
             .navigationDestination(isPresented: Binding(get: { authorPage != nil }, set: { if !$0 { authorPage = nil } })) {
                 if let authorPage { ComicAuthorView(store: store, comic: authorPage.comic) }
@@ -117,6 +113,11 @@ struct ContentView: View {
         }.scrollDismissesKeyboard(.interactively)
             .background(WindowBottomInsetReader(inset: $bottomInset))
     }
+    private func scrollToTop() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        pageStates[tab]?.scrollToTopRequest += 1
+    }
+
     private func settingsButton(_ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: "gearshape")

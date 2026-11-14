@@ -44,7 +44,7 @@ final class CompatibilityUITests: XCTestCase {
         }
         app.buttons["settings"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
-        let version = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1.8.0 (Build 1.0.3)")).firstMatch
+        let version = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1.8.0 (Build 1.0.4)")).firstMatch
         for _ in 0..<3 where !version.exists { app.swipeUp() }
         XCTAssertTrue(version.waitForExistence(timeout: 5))
         for _ in 0..<3 where !app.buttons["comicSettings"].isHittable { app.swipeDown() }
@@ -67,7 +67,10 @@ final class CompatibilityUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["主动搜索的 AI 漫画"].waitForExistence(timeout: 10))
         capture(app, "compatibility-search-keyboard-dismissed")
         app.buttons["exitComicSearch"].tap()
-        app.buttons["scrollToTop"].tap()
+        app.buttons["openImageOCR"].press(forDuration: 0.7)
+        let scrollToTop = app.buttons["scrollToTop"]
+        XCTAssertTrue(scrollToTop.waitForExistence(timeout: 5))
+        scrollToTop.tap()
         XCTAssertTrue(app.buttons["settings"].isHittable)
     }
     @MainActor func testSearchSurvivesRefreshSwipesAndIndependentExactQueries() {
@@ -79,7 +82,10 @@ final class CompatibilityUITests: XCTestCase {
         tabs.buttons["漫画推荐"].tap()
         app.buttons["openComicSearch"].tap()
         app.textFields["comicSearchField"].typeText("AI绘图+剧情")
-        app.buttons["scrollToTop"].tap()
+        app.buttons["openImageOCR"].press(forDuration: 0.7)
+        let scrollToTop = app.buttons["scrollToTop"]
+        XCTAssertTrue(scrollToTop.waitForExistence(timeout: 5))
+        scrollToTop.tap()
         XCTAssertTrue(app.buttons["submitComicSearch"].exists)
         app.buttons["submitComicSearch"].tap()
         XCTAssertTrue(app.staticTexts["主动搜索的 AI 漫画"].waitForExistence(timeout: 10))

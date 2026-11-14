@@ -72,8 +72,48 @@ private enum PDFSort: String, CaseIterable {
     case time = "按时间排序", pages = "按页数排序", size = "按大小排序"
 }
 
+private struct PDFSortSettings: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @Binding var sort: PDFSort
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text("排序").font(.headline)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 24)
+
+            HStack {
+                Text("排序方式")
+                Spacer()
+                Picker("排序方式", selection: $sort) {
+                    ForEach(PDFSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .tint(.secondary)
+                .accessibilityIdentifier("localPDFSortPicker")
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+            .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
+
+            Button { dismiss() } label: {
+                Text("完成").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                    .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .tint(.primary)
+        }
+        .padding(.horizontal, 22)
+        .padding(.bottom, 12)
+        .presentationDetents([.height(216), .medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
 private struct PDFMenuState: Equatable {
-    let sort: PDFSort
     let usesThumbnails: Bool
     let categorizes: Bool
 }
@@ -145,6 +185,7 @@ struct PDFLibraryView: View {
     @ObservedObject private var library: LocalPDFLibraryState
     @Environment(\.appLayout) private var layout
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var query = ""
     @State private var searchVisible = false
     @State private var sort: PDFSort = .time
@@ -152,6 +193,7 @@ struct PDFLibraryView: View {
     @State private var loading = false
     @State private var failure: String?
     @State private var sheet: PDFLibrarySheet?
+    @State private var showSortSettings = false
     @State private var deletion: PDFDeletionRequest?
     @State private var busy = Set<String>()
     @State private var actionFailure: String?
@@ -203,14 +245,14 @@ struct PDFLibraryView: View {
                 Button { searchVisible.toggle(); searchFocused = searchVisible } label: { Label("搜索", systemImage: "magnifyingglass") }
                     .accessibilityIdentifier("openLocalPDFSearch")
                 Spacer()
-                StableControl(key: PDFMenuState(sort: sort, usesThumbnails: usesThumbnails, categorizes: library.arrangement.categorizes)) {
+                StableControl(key: PDFMenuState(usesThumbnails: usesThumbnails, categorizes: library.arrangement.categorizes)) {
                     Menu {
-                        Picker("排序", selection: $sort) { ForEach(PDFSort.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                        Divider()
                         Toggle("分类", isOn: Binding(get: { library.arrangement.categorizes }, set: { enabled in
                             updateArrangement { $0.categorizes = enabled }
                         }))
                         PreviewModeMenuButton(store: store, usesThumbnails: usesThumbnails, showsIcon: false)
+                        Divider()
+                        AppButton("排序", systemImage: "arrow.up.arrow.down") { showSortSettings = true }
                     } label: { Label("更多", systemImage: "ellipsis.circle") }
                     .menuOrder(.fixed)
                     .accessibilityIdentifier("localPDFMore")
@@ -264,6 +306,7 @@ struct PDFLibraryView: View {
                 }
             })
             .task(id: isActive) { if isActive { await reload() } }
+            .sheet(isPresented: $showSortSettings) { PDFSortSettings(sort: $sort) }
             .task(id: categorySource) {
                 guard categorySource.ready else { return }
                 await library.prepareCategories(for: categorySource.files)
@@ -295,38 +338,51 @@ struct PDFLibraryView: View {
     }
 
     private func categoryList(_ groups: [PDFCategory]) -> some View {
-        VStack(spacing: 0) {
+        LazyVStack(spacing: 6) {
             ForEach(groups) { group in
-                if group.id != groups.first?.id { Divider().padding(.leading, 44) }
                 let expanded = expandedCategories.contains(group.id)
-                Button {
-                    if expanded { expandedCategories.remove(group.id) }
-                    else { expandedCategories.insert(group.id) }
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: group.id == "favorites" ? "star" : "folder").frame(width: 24)
-                        Text(group.title).lineLimit(1)
-                        Spacer(minLength: 8)
-                        Text(group.files.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
-                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                VStack(spacing: 0) {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) {
+                            if expanded { expandedCategories.remove(group.id) }
+                            else { expandedCategories.insert(group.id) }
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: group.id == "favorites" ? "star" : "folder").frame(width: 24)
+                            Text(group.title).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text(group.files.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                .rotationEffect(.degrees(expanded ? 90 : 0))
+                                .accessibilityHidden(true)
+                        }
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 14).padding(.vertical, 12)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                        .contentShape(Rectangle())
                     }
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 14).padding(.vertical, 12)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(expanded ? "已展开" : "已收起")
-                if expanded {
-                    if group.files.isEmpty {
-                        Text("暂无收藏").font(.caption).foregroundStyle(.secondary).padding(.bottom, 12)
-                    } else {
-                        pdfGrid(group.files).padding(.bottom, 8)
+                    .buttonStyle(.plain)
+                    .accessibilityValue(expanded ? "已展开" : "已收起")
+                    .zIndex(1)
+                    VStack(spacing: 0) {
+                        if expanded {
+                            Group {
+                                if group.files.isEmpty {
+                                    Text("暂无收藏").font(.caption).foregroundStyle(.secondary).padding(.vertical, 8)
+                                } else {
+                                    pdfGrid(group.files)
+                                }
+                            }
+                            .padding(.top, 6)
+                            .transition(reduceMotion ? .identity : .offset(y: -28))
+                        }
                     }
+                    .clipped()
                 }
             }
         }
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
     }
 
     private func updateArrangement(_ update: (inout PDFShelfArrangement) -> Void) {
