@@ -778,6 +778,7 @@ struct ComicConfirmationPopover: View {
     let identifier: String
     var destructive = false
     var singleLine = false
+    var confirmationLabel = "确认"
     let action: () -> Void
 
     var body: some View {
@@ -791,14 +792,15 @@ struct ComicConfirmationPopover: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(role: destructive ? .destructive : nil, action: action) {
-                Text("确认").font(.body.weight(.medium)).foregroundStyle(tint)
+                Text(confirmationLabel).font(.body.weight(.medium)).foregroundStyle(tint)
                     .frame(maxWidth: .infinity, minHeight: destructive ? 44 : 50)
                     .background(Color.primary.opacity(0.10), in: Capsule())
                     .contentShape(Capsule())
             }.buttonStyle(.plain).accessibilityIdentifier(identifier)
         }
         .padding(destructive ? 14 : 20)
-        .frame(idealWidth: destructive ? 184 : nil, maxWidth: destructive ? 184 : nil)
+        .frame(idealWidth: destructive ? (singleLine ? 184 : 264) : nil,
+               maxWidth: destructive ? (singleLine ? 184 : 264) : nil)
         .frame(width: destructive ? nil : (singleLine ? 300 : 260))
         .modifier(CompactConfirmationIfNeeded(destructive: destructive))
     }
@@ -829,7 +831,10 @@ extension View {
 struct AnchoredDeletionConfirmation<Panel: View>: ViewModifier {
     let bottomInset: CGFloat
     @Binding var isPresented: Bool
+    var expandsFromBottomTrailing = false
     @ViewBuilder let panel: () -> Panel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var expanded = false
 
     func body(content: Content) -> some View {
         content
@@ -840,20 +845,31 @@ struct AnchoredDeletionConfirmation<Panel: View>: ViewModifier {
                         ZStack {
                             Color.black.opacity(0.28)
                                 .ignoresSafeArea()
-                                .onTapGesture { isPresented = false }
+                                .onTapGesture { dismiss() }
                                 .accessibilityHidden(true)
 
                             DeletionPopoverLayout(anchor: anchor.map { geometry[$0] }, bottomInset: bottomInset) {
                                 surface
                                     .accessibilityElement(children: .contain)
-                                    .accessibilityAction(.escape) { isPresented = false }
+                                    .accessibilityAction(.escape) { dismiss() }
+                                    .scaleEffect(expanded || reduceMotion ? 1 : 0.28,
+                                                 anchor: expandsFromBottomTrailing ? .bottomTrailing : .center)
+                                    .opacity(expanded ? 1 : 0)
                             }
                         }
                     }
+                    .onAppear {
+                        withAnimation(.easeOut(duration: reduceMotion ? 0.12 : 0.24)) { expanded = true }
+                    }
+                    .onDisappear { expanded = false }
                     .transition(.opacity)
                 }
             }
             .animation(.easeOut(duration: 0.16), value: isPresented)
+    }
+
+    private func dismiss() {
+        withAnimation(.easeOut(duration: 0.16)) { isPresented = false }
     }
 
     @ViewBuilder private var surface: some View {

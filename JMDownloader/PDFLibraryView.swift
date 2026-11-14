@@ -1,6 +1,8 @@
 import SwiftUI
 import CoreGraphics
 import PDFKit
+import CoreTransferable
+import UniformTypeIdentifiers
 
 struct DeveloperSettingsView: View {
     @ObservedObject var store: AppStore
@@ -171,8 +173,18 @@ private enum PDFLibrarySheet: Identifiable {
 }
 
 private struct PDFDeletionRequest {
-    let file: LocalPDF
-    let dislike: Bool
+    let files: [LocalPDF]
+    var isBatch = false
+}
+
+private struct SharedPDF: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .pdf) { file in
+            SentTransferredFile(file.url)
+        }
+    }
 }
 
 struct PDFLibraryView: View {
@@ -196,11 +208,14 @@ struct PDFLibraryView: View {
     @State private var sheet: PDFLibrarySheet?
     @State private var showSortSettings = false
     @State private var deletion: PDFDeletionRequest?
+    @State private var selecting = false
+    @State private var selection = Set<String>()
     @State private var busy = Set<String>()
     @State private var actionFailure: String?
     @State private var fileRevision = 0
     @FocusState private var searchFocused: Bool
     private var files: [LocalPDF] { library.files }
+    private var displaysThumbnails: Bool { library.arrangement.categorizes || usesThumbnails }
 
     private struct CategorySource: Equatable {
         let files: [LocalPDF]
@@ -239,6 +254,7 @@ struct PDFLibraryView: View {
     }
     var body: some View {
         let displayed = visible
+        let selected = selection.isEmpty ? [] : files.filter { selection.contains($0.id) && library.isVisible($0.id) && !busy.contains($0.id) }
         let categorySource = CategorySource(files: files.filter { library.isVisible($0.id) },
                                             favorites: library.arrangement.favorites, ready: library.hasScannedFiles)
         return VStack(spacing: 6) {
@@ -246,18 +262,28 @@ struct PDFLibraryView: View {
                 Button { searchVisible.toggle(); searchFocused = searchVisible } label: { Label("搜索", systemImage: "magnifyingglass") }
                     .accessibilityIdentifier("openLocalPDFSearch")
                 Spacer()
-                StableControl(key: PDFMenuState(usesThumbnails: usesThumbnails, categorizes: library.arrangement.categorizes)) {
-                    Menu {
-                        Toggle("分类", isOn: Binding(get: { library.arrangement.categorizes }, set: { enabled in
-                            updateArrangement { $0.categorizes = enabled }
-                        }))
-                        PreviewModeMenuButton(store: store, usesThumbnails: usesThumbnails, showsIcon: false)
-                        Divider()
-                        AppButton("排序", systemImage: "arrow.up.arrow.down") { showSortSettings = true }
-                    } label: { Label("更多", systemImage: "ellipsis.circle") }
-                    .menuOrder(.fixed)
-                    .accessibilityIdentifier("localPDFMore")
-                }.equatable()
+                if selecting {
+                    Button("完成", action: finishSelection)
+                        .accessibilityIdentifier("finishPDFSelection")
+                } else {
+                    StableControl(key: PDFMenuState(usesThumbnails: usesThumbnails, categorizes: library.arrangement.categorizes)) {
+                        Menu {
+                            AppButton("选择", systemImage: "checkmark.circle") {
+                                searchFocused = false
+                                selecting = true
+                            }
+                            Toggle("分类", isOn: Binding(get: { library.arrangement.categorizes }, set: { enabled in
+                                updateArrangement { $0.categorizes = enabled }
+                            }))
+                            PreviewModeMenuButton(store: store, usesThumbnails: displaysThumbnails, showsIcon: false)
+                                .disabled(library.arrangement.categorizes)
+                            Divider()
+                            AppButton("排序", systemImage: "arrow.up.arrow.down") { showSortSettings = true }
+                        } label: { Label("更多", systemImage: "ellipsis.circle") }
+                        .menuOrder(.fixed)
+                        .accessibilityIdentifier("localPDFMore")
+                    }.equatable()
+                }
             }.libraryControlRow().tint(.primary).padding(.horizontal, layout.sideInset)
             if searchVisible {
                 LibrarySearchField(prompt: "漫画名、JM 号或 #标签", query: $query,
@@ -294,19 +320,27 @@ struct PDFLibraryView: View {
             }.scrollIndicators(.hidden)
                 .refreshable { await reload() }
                 .libraryScrollEdges()
+            if selecting {
+                selectionBar(selected)
+            }
         }.scrollDismissesKeyboard(.interactively)
             .modifier(AnchoredDeletionConfirmation(bottomInset: bottomInset, isPresented: Binding(
                 get: { deletion != nil }, set: { if !$0 { deletion = nil } }
-            )) {
+            ), expandsFromBottomTrailing: deletion?.isBatch == true) {
                 if let request = deletion {
-                    ComicConfirmationPopover(title: request.dislike ? "不喜欢并删除？" : "删除源PDF？", message: "", tint: .red,
-                        identifier: "confirmDeletePDF", destructive: true, singleLine: true) {
-                            deletion = nil
-                            delete(request)
-                        }
+                    ComicConfirmationPopover(
+                        title: request.isBatch ? "删除所选 PDF？" : "删除源PDF？",
+                        message: request.isBatch ? "将删除选中的源 PDF 文件。" : "", tint: .red,
+                        identifier: "confirmDeletePDF", destructive: true, singleLine: !request.isBatch,
+                        confirmationLabel: request.isBatch ? "删除 \(request.files.count) 个项目" : "确认"
+                    ) {
+                        withAnimation(.easeOut(duration: 0.16)) { deletion = nil }
+                        delete(request.files)
+                    }
                 }
             })
             .task(id: isActive) { if isActive { await reload() } }
+            .onChangeCompat(of: isActive) { _, active in if !active { finishSelection(); deletion = nil } }
             .sheet(isPresented: $showSortSettings) { PDFSortSettings(sort: $sort) }
             .task(id: categorySource) {
                 guard categorySource.ready else { return }
@@ -333,7 +367,7 @@ struct PDFLibraryView: View {
             }
     }
     private func pdfGrid<Files: RandomAccessCollection>(_ files: Files) -> some View where Files.Element == LocalPDF {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: usesThumbnails ? 3 : 1), spacing: 10) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: displaysThumbnails ? 3 : 1), spacing: 10) {
             ForEach(files) { file in pdfRow(file) }
         }
     }
@@ -410,11 +444,73 @@ struct PDFLibraryView: View {
         catch { actionFailure = error.localizedDescription }
     }
 
+    private func selectionBar(_ selected: [LocalPDF]) -> some View {
+        HStack(spacing: 12) {
+            if selected.isEmpty {
+                Button {} label: { selectionIcon("square.and.arrow.up") }
+                    .disabled(true)
+                    .accessibilityLabel("分享")
+            } else {
+                ShareLink(items: selected.map { SharedPDF(url: $0.url) }, preview: { pdf in
+                    SharePreview(pdf.url.deletingPathExtension().lastPathComponent)
+                }) {
+                    selectionIcon("square.and.arrow.up")
+                }
+                .accessibilityLabel("分享")
+                .accessibilityIdentifier("shareSelectedPDFs")
+            }
+            Text(selected.isEmpty ? "选择项目" : "已选择 \(selected.count) 部漫画")
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("pdfSelectionCount")
+            Button(role: .destructive) {
+                deletion = PDFDeletionRequest(files: selected, isBatch: true)
+            } label: {
+                selectionIcon("trash")
+            }
+            .disabled(selected.isEmpty)
+            .accessibilityLabel("删除所选 PDF")
+            .accessibilityIdentifier("deleteSelectedPDFs")
+            .deletionConfirmationAnchor(deletion?.isBatch == true)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, layout.sideInset + 8)
+        .padding(.top, 8)
+        .padding(.bottom, max(10, bottomInset))
+        .background(.regularMaterial)
+    }
+
+    private func selectionIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.title3.weight(.medium))
+            .foregroundStyle(.primary)
+            .frame(width: 46, height: 46)
+            .background(.regularMaterial, in: Circle())
+            .contentShape(Circle())
+    }
+
+    private func finishSelection() {
+        selecting = false
+        selection.removeAll()
+    }
+
     private func pdfRow(_ file: LocalPDF) -> some View {
-        Button { sheet = .reader(file) } label: {
-            if usesThumbnails {
+        let selected = selection.contains(file.id)
+        return Button {
+            if selecting {
+                if selected { selection.remove(file.id) }
+                else { selection.insert(file.id) }
+            } else {
+                sheet = .reader(file)
+            }
+        } label: {
+            if displaysThumbnails {
                 ComicThumbnailFace(cardWidth: layout.thumbnailCardWidth) {
                     PDFPageImage(url: file.url, index: 0, width: 360)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if selecting { selectionMark(selected).padding(11) }
                 }
             } else {
             HStack(spacing: 12) {
@@ -425,51 +521,66 @@ struct PDFLibraryView: View {
                     Text(file.date, style: .date).font(.caption2).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.caption)
+                if selecting { selectionMark(selected) }
+                else { Image(systemName: "chevron.right").font(.caption) }
             }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
             }
         }.buttonStyle(.plain).accessibilityLabel(file.title)
             .opacity(library.isDisliked(file.id) ? 0.42 : 1)
             .accessibilityIdentifier("localPDF-" + file.url.lastPathComponent)
-            .accessibilityValue(library.isDisliked(file.id) ? "不喜欢" : "")
+            .accessibilityValue(selecting ? (selected ? "已选择" : "未选择") : (library.isDisliked(file.id) ? "不喜欢" : ""))
+            .accessibilityAddTraits(selecting && selected ? .isSelected : [])
             .disabled(busy.contains(file.id))
             .contextMenu {
-                if library.arrangement.categorizes {
-                    let favorite = library.arrangement.favorites.contains(file.comicKey)
-                    Button {
-                        updateArrangement {
-                            if favorite { $0.favorites.remove(file.comicKey) }
-                            else { $0.favorites.insert(file.comicKey) }
-                        }
-                    } label: { Label(favorite ? "取消收藏" : "收藏", systemImage: favorite ? "star.slash" : "star") }
-                } else {
-                    let pinned = library.arrangement.pinned.contains(file.id)
-                    Button {
-                        updateArrangement {
-                            if pinned { $0.pinned.remove(file.id) }
-                            else { $0.pinned.insert(file.id) }
-                        }
-                    } label: { Label(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin") }
-                }
-                Button { sheet = .details(file) } label: { Label("详细信息", systemImage: "info.circle") }
-                AppButton("查看作者信息", systemImage: "person.crop.circle") {
-                    onAuthor(file.platform.flatMap { platform in
-                        file.comicID.isEmpty ? nil : Comic(id: file.comicID, title: file.title, platform: platform)
-                    })
-                }
-                Button { toggleDislike(file) } label: {
-                    Label(library.isDisliked(file.id) ? "取消不喜欢" : "不喜欢该漫画",
-                          systemImage: library.isDisliked(file.id) ? "arrow.uturn.backward" : "hand.thumbsdown")
-                }
-                Button(role: .destructive) { deletion = PDFDeletionRequest(file: file, dislike: false) } label: {
-                    Label("删除源文件", systemImage: "trash")
-                }
-                Button(role: .destructive) { deletion = PDFDeletionRequest(file: file, dislike: true) } label: {
-                    Label("不喜欢并删除源文件", systemImage: "hand.thumbsdown")
-                }
+                if !selecting { pdfCardMenu(file) }
             }
-            .deletionConfirmationAnchor(deletion?.file.id == file.id)
+            .deletionConfirmationAnchor(deletion?.isBatch == false && deletion?.files.first?.id == file.id)
+    }
+
+    private func selectionMark(_ selected: Bool) -> some View {
+        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(selected ? store.preferences.accent : .primary)
+            .padding(3)
+            .background(.regularMaterial, in: Circle())
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func pdfCardMenu(_ file: LocalPDF) -> some View {
+        if library.arrangement.categorizes {
+            let favorite = library.arrangement.favorites.contains(file.comicKey)
+            Button {
+                updateArrangement {
+                    if favorite { $0.favorites.remove(file.comicKey) }
+                    else { $0.favorites.insert(file.comicKey) }
+                }
+            } label: { Label(favorite ? "取消收藏" : "收藏", systemImage: favorite ? "star.slash" : "star") }
+        } else {
+            let pinned = library.arrangement.pinned.contains(file.id)
+            Button {
+                updateArrangement {
+                    if pinned { $0.pinned.remove(file.id) }
+                    else { $0.pinned.insert(file.id) }
+                }
+            } label: { Label(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin") }
+        }
+        ShareLink(item: SharedPDF(url: file.url), preview: SharePreview(file.title)) {
+            Label("分享", systemImage: "square.and.arrow.up")
+        }
+        Button { sheet = .details(file) } label: { Label("详细信息", systemImage: "info.circle") }
+        AppButton("查看作者信息", systemImage: "person.crop.circle") {
+            onAuthor(file.platform.flatMap { platform in
+                file.comicID.isEmpty ? nil : Comic(id: file.comicID, title: file.title, platform: platform)
+            })
+        }
+        Button { toggleDislike(file) } label: {
+            Label(library.isDisliked(file.id) ? "取消不喜欢" : "不喜欢该漫画",
+                  systemImage: library.isDisliked(file.id) ? "arrow.uturn.backward" : "hand.thumbsdown")
+        }
+        Button(role: .destructive) { deletion = PDFDeletionRequest(files: [file]) } label: {
+            Label("删除源文件", systemImage: "trash")
+        }
     }
     private func toggleDislike(_ file: LocalPDF) {
         if library.isDisliked(file.id) {
@@ -489,23 +600,33 @@ struct PDFLibraryView: View {
         let image = try? await LocalPDFLoader.image(url: file.url, page: 0, width: 180)
         return image.flatMap { UIImage(cgImage: $0).pngData() }
     }
-    private func delete(_ request: PDFDeletionRequest) {
-        busy.insert(request.file.id)
+    private func delete(_ requested: [LocalPDF]) {
+        let present = Dictionary(uniqueKeysWithValues: files.map { ($0.id, $0) })
+        let targets = requested.filter { !busy.contains($0.id) && present[$0.id] == $0 }
+        guard !targets.isEmpty else { return }
+        let ids = Set(targets.map(\.id))
+        busy.formUnion(ids)
         Task { @MainActor in
-            defer { busy.remove(request.file.id) }
-            do {
-                // Persist the dislike before deleting anything. If saving fails,
-                // the source remains; a deletion failure keeps the saved dislike.
-                if request.dislike {
-                    let thumbnail = library.isDisliked(request.file.id) ? nil : await cover(request.file)
-                    try library.dislikeAndDelete(request.file, cover: thumbnail)
-                } else { try library.deleteSource(request.file) }
+            defer { busy.subtract(ids) }
+            var removed = Set<String>()
+            var failures: [String] = []
+            for file in targets {
+                do {
+                    try library.deleteSource(file)
+                    removed.insert(file.id)
+                } catch {
+                    failures.append(file.title + " · " + error.localizedDescription)
+                }
+            }
+            if !removed.isEmpty {
                 fileRevision += 1
-                library.updateFiles(files.filter { $0.id != request.file.id })
+                library.updateFiles(files.filter { !removed.contains($0.id) })
+                selection.subtract(removed)
+                if selecting && selection.isEmpty { finishSelection() }
                 store.scanDownloadDirectory()
-            } catch {
-                actionFailure = request.dislike && library.isDisliked(request.file.id)
-                    ? "已标记不喜欢，但源 PDF 未删除：" + error.localizedDescription : error.localizedDescription
+            }
+            if let first = failures.first {
+                actionFailure = failures.count == 1 ? first : "有 \(failures.count) 个 PDF 未能删除。\n" + first
             }
         }
     }

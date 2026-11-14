@@ -14,6 +14,7 @@ final class PDFLibraryMenuTests: XCTestCase {
         let kept = app.buttons["localPDF-" + keptName]
         XCTAssertTrue(kept.waitForExistence(timeout: 10))
         kept.press(forDuration: 0.8)
+        XCTAssertTrue(app.buttons["分享"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["详细信息"].waitForExistence(timeout: 5)); app.buttons["详细信息"].tap()
         XCTAssertTrue(app.navigationBars["封面详情"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["JMComic 91001"].exists)
@@ -34,7 +35,13 @@ final class PDFLibraryMenuTests: XCTestCase {
         XCTAssertTrue(app.buttons["confirmDeletePDF"].waitForExistence(timeout: 5)); app.buttons["confirmDeletePDF"].tap()
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: removed); waitForExpectations(timeout: 10)
         let combined = app.buttons["localPDF-" + combinedName]
-        combined.press(forDuration: 0.8); app.buttons["不喜欢并删除源文件"].tap()
+        app.buttons["localPDFMore"].tap()
+        app.buttons["选择"].tap()
+        let batchDelete = app.buttons["deleteSelectedPDFs"]
+        XCTAssertFalse(batchDelete.isEnabled)
+        combined.tap()
+        XCTAssertTrue(app.buttons["shareSelectedPDFs"].isEnabled)
+        batchDelete.tap()
         XCTAssertTrue(app.buttons["confirmDeletePDF"].waitForExistence(timeout: 5)); app.buttons["confirmDeletePDF"].tap()
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: combined); waitForExpectations(timeout: 10)
 
@@ -47,10 +54,10 @@ final class PDFLibraryMenuTests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 5)); settings.tap()
         let restoreKept = app.buttons["restorePDF-" + keptName]
         XCTAssertTrue(restoreKept.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["restorePDF-" + combinedName].exists)
+        XCTAssertFalse(app.buttons["restorePDF-" + combinedName].exists)
         XCTAssertFalse(app.buttons["restorePDF-" + deleteName].exists)
         capture(app, "pdf-excluded-after-relaunch")
-        restoreKept.tap(); app.buttons["restorePDF-" + combinedName].tap()
+        restoreKept.tap()
         app.navigationBars["已排除/隐藏"].buttons.firstMatch.tap()
         app.buttons["完成"].tap()
         XCTAssertTrue(kept.waitForExistence(timeout: 10))
