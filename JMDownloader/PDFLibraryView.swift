@@ -365,21 +365,19 @@ struct PDFLibraryView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityValue(expanded ? "已展开" : "已收起")
-                    .zIndex(1)
-                    VStack(spacing: 0) {
-                        if expanded {
-                            Group {
-                                if group.files.isEmpty {
-                                    Text("暂无收藏").font(.caption).foregroundStyle(.secondary).padding(.vertical, 8)
-                                } else {
-                                    pdfGrid(group.files)
-                                }
+                    PDFCategoryReveal(progress: expanded ? 1 : 0) {
+                        Group {
+                            if group.files.isEmpty {
+                                Text("暂无收藏").font(.caption).foregroundStyle(.secondary).padding(.vertical, 8)
+                            } else {
+                                pdfGrid(group.files)
                             }
-                            .padding(.top, 6)
-                            .transition(reduceMotion ? .identity : .offset(y: -28))
                         }
+                        .padding(.top, 6)
                     }
                     .clipped()
+                    .allowsHitTesting(expanded)
+                    .accessibilityHidden(!expanded)
                 }
             }
         }
@@ -511,6 +509,29 @@ struct PDFLibraryView: View {
         } catch {
             if !Task.isCancelled { failure = error.localizedDescription }
         }
+    }
+}
+
+private struct PDFCategoryReveal: Layout {
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard progress > 0, let content = subviews.first else {
+            return CGSize(width: proposal.width ?? 0, height: 0)
+        }
+        let size = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? size.width, height: size.height * min(progress, 1))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard bounds.height > 0, let content = subviews.first else { return }
+        content.place(at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top,
+                      proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
 

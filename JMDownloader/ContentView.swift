@@ -9,99 +9,47 @@ struct ContentView: View {
     let store: AppStore
     @ObservedObject var navigation: AppNavigationState
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var settingsIconColor: Color { colorScheme == .dark ? .white : .black }
     @State private var settings = false
     @State private var logHistory = false
     @State private var showImageOCR = false
-    @State private var imageOCRSettings = false
     @State private var authorPage: ComicAuthorPage?
     @State private var tab: LibraryTab = .favorites
     @State private var bottomInset: CGFloat = 0
     @State private var pageStates = Dictionary(uniqueKeysWithValues: LibraryTab.allCases.map { ($0, LibraryPageState()) })
     var body: some View {
         NavigationStack {
-            GeometryReader { geometry in
-            let layout = AppLayout(width: geometry.size.width, height: geometry.size.height)
-            VStack(spacing: 10) {
-                Picker("浏览类型", selection: $tab) {
-                    ForEach(LibraryTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .accessibilityIdentifier("libraryTabs")
-                    .padding(.horizontal, layout.sideInset)
-                TabView(selection: $tab) {
-                    ForEach(LibraryTab.allCases, id: \.self) { item in
-                        Group {
-                            if item == .preview {
-                                PDFLibraryView(store: store, isActive: tab == .preview,
-                                               usesThumbnails: navigation.configuration.preferences.thumbnailPreviewEnabled == true,
-                                               bottomInset: bottomInset,
-                                               onAuthor: { authorPage = ComicAuthorPage(comic: $0) })
-                            } else {
-                                LibraryModuleView(store: store, pageState: pageStates[item]!, tab: item, isActive: item == tab,
-                                                  bottomInset: bottomInset, onSettings: { settings = true },
-                                                  onAuthor: { authorPage = ComicAuthorPage(comic: $0) })
-                            }
-                        }.tint(store.preferences.accent).environment(\.appLayout, layout)
-                            .tag(item).accessibilityHidden(item != tab)
-                    }
-                }.tabViewStyle(.page(indexDisplayMode: .never))
-                    .ignoresSafeArea(.container, edges: .bottom)
-                    .accessibilityIdentifier("libraryPager")
-            }.frame(maxWidth: layout.contentWidth).frame(maxWidth: .infinity)
-                .background(Color(uiColor: .systemGroupedBackground))
-                .overlay(alignment: .bottom) {
-                    FloatingLibraryNotice(store: store, favorites: pageStates[.favorites]!, recommendations: pageStates[.recommendations]!, tab: tab, onLogs: { logHistory = true })
-                        .padding(.horizontal, layout.noticeInset(bottomSafeArea: bottomInset))
-                        .frame(maxWidth: layout.contentWidth)
-                        .padding(.bottom, layout.noticeInset(bottomSafeArea: bottomInset))
-                }
-                .ignoresSafeArea(.container, edges: .bottom)
+            ZStack {
+                libraryWorkspace
+                    .blur(radius: showImageOCR && !reduceMotion ? 14 : 0)
+                    .opacity(showImageOCR ? 0 : 1)
+                    .allowsHitTesting(!showImageOCR)
+                    .accessibilityHidden(showImageOCR)
+
+                Text("开发中")
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .blur(radius: !showImageOCR && !reduceMotion ? 14 : 0)
+                    .opacity(showImageOCR ? 1 : 0)
+                    .accessibilityHidden(!showImageOCR)
+                    .accessibilityIdentifier("imageOCRDevelopmentStatus")
             }
-            .navigationTitle("JM downloader").navigationBarTitleDisplayMode(.inline)
+            .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+            .accessibilityAction(.escape) {
+                if showImageOCR { setImageOCR(false) }
+            }
+            .navigationTitle(showImageOCR ? "image OCR" : "JM downloader")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Button("JM downloader") {
-                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                        showImageOCR = true
-                    }.font(.headline).foregroundStyle(.primary).buttonStyle(.plain)
-                        .accessibilityIdentifier("openImageOCR")
-                        .accessibilityHint("进入 image OCR")
-                        .contextMenu {
-                            if tab != .preview {
-                                AppButton("返回顶部", systemImage: "arrow.up.to.line", action: scrollToTop)
-                                .accessibilityIdentifier("scrollToTop")
-                            }
-                        }
-                }
+                ToolbarItem(placement: .principal) { workspaceTitle }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     settingsButton { settings = true }
                 }
             }
             .sheet(isPresented: $settings) { SettingsView(store: store) }
             .navigationDestination(isPresented: $logHistory) { LogHistoryView(store: store) }
-            .navigationDestination(isPresented: $showImageOCR) {
-                Color(uiColor: .systemGroupedBackground)
-                    .ignoresSafeArea(edges: .bottom)
-                    .accessibilityLabel("开发中")
-                    .accessibilityAction(.escape) { showImageOCR = false }
-                    .navigationTitle("image OCR")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .navigationBarBackButtonHidden()
-                    .toolbar {
-                        ToolbarItem(placement: .principal) {
-                            Button("image OCR") { showImageOCR = false }
-                                .font(.headline).foregroundStyle(.primary).buttonStyle(.plain)
-                                .accessibilityHint("返回 JM downloader")
-                                .accessibilityIdentifier("closeImageOCR")
-                        }
-                        ToolbarItem(placement: .navigationBarTrailing) {
-                            settingsButton { imageOCRSettings = true }
-                        }
-                    }
-                    .sheet(isPresented: $imageOCRSettings) { SettingsView(store: store) }
-            }
             .navigationDestination(isPresented: Binding(get: { authorPage != nil }, set: { if !$0 { authorPage = nil } })) {
                 if let authorPage { ComicAuthorView(store: store, comic: authorPage.comic) }
             }
@@ -112,6 +60,84 @@ struct ContentView: View {
             } message: { Text(store.alert ?? "") }
         }.scrollDismissesKeyboard(.interactively)
             .background(WindowBottomInsetReader(inset: $bottomInset))
+    }
+
+    private var libraryWorkspace: some View {
+        GeometryReader { geometry in
+        let layout = AppLayout(width: geometry.size.width, height: geometry.size.height)
+        VStack(spacing: 10) {
+            Picker("浏览类型", selection: $tab) {
+                ForEach(LibraryTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityIdentifier("libraryTabs")
+                .padding(.horizontal, layout.sideInset)
+            TabView(selection: $tab) {
+                ForEach(LibraryTab.allCases, id: \.self) { item in
+                    Group {
+                        if item == .preview {
+                            PDFLibraryView(store: store, isActive: tab == .preview,
+                                           usesThumbnails: navigation.configuration.preferences.thumbnailPreviewEnabled == true,
+                                           bottomInset: bottomInset,
+                                           onAuthor: { authorPage = ComicAuthorPage(comic: $0) })
+                        } else {
+                            LibraryModuleView(store: store, pageState: pageStates[item]!, tab: item, isActive: item == tab,
+                                              bottomInset: bottomInset, onSettings: { settings = true },
+                                              onAuthor: { authorPage = ComicAuthorPage(comic: $0) })
+                        }
+                    }.tint(store.preferences.accent).environment(\.appLayout, layout)
+                        .tag(item).accessibilityHidden(item != tab)
+                }
+            }.tabViewStyle(.page(indexDisplayMode: .never))
+                .ignoresSafeArea(.container, edges: .bottom)
+                .accessibilityIdentifier("libraryPager")
+        }.frame(maxWidth: layout.contentWidth).frame(maxWidth: .infinity)
+            .background(Color(uiColor: .systemGroupedBackground))
+            .overlay(alignment: .bottom) {
+                FloatingLibraryNotice(store: store, favorites: pageStates[.favorites]!, recommendations: pageStates[.recommendations]!, tab: tab, onLogs: { logHistory = true })
+                    .padding(.horizontal, layout.noticeInset(bottomSafeArea: bottomInset))
+                    .frame(maxWidth: layout.contentWidth)
+                    .padding(.bottom, layout.noticeInset(bottomSafeArea: bottomInset))
+            }
+            .ignoresSafeArea(.container, edges: .bottom)
+        }
+    }
+
+    private var workspaceTitle: some View {
+        ZStack {
+            Button("JM downloader") { setImageOCR(true) }
+                .contextMenu {
+                    if tab != .preview {
+                        AppButton("返回顶部", systemImage: "arrow.up.to.line", action: scrollToTop)
+                            .accessibilityIdentifier("scrollToTop")
+                    }
+                }
+                .accessibilityIdentifier("openImageOCR")
+                .accessibilityHint("进入 image OCR")
+                .blur(radius: showImageOCR && !reduceMotion ? 8 : 0)
+                .opacity(showImageOCR ? 0 : 1)
+                .allowsHitTesting(!showImageOCR)
+                .accessibilityHidden(showImageOCR)
+
+            Button("image OCR") { setImageOCR(false) }
+                .accessibilityIdentifier("closeImageOCR")
+                .accessibilityHint("返回 JM downloader")
+                .blur(radius: !showImageOCR && !reduceMotion ? 8 : 0)
+                .opacity(showImageOCR ? 1 : 0)
+                .allowsHitTesting(showImageOCR)
+                .accessibilityHidden(!showImageOCR)
+        }
+        .font(.headline).foregroundStyle(.primary).buttonStyle(.plain)
+    }
+
+    private func setImageOCR(_ visible: Bool) {
+        if visible {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
+        withAnimation(.easeInOut(duration: reduceMotion ? 0.15 : 0.28)) {
+            showImageOCR = visible
+        }
     }
     private func scrollToTop() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
