@@ -143,6 +143,24 @@ actor PicaAPI: ComicAPI {
         try await searchBatch(.tags(tags), page: page).comics
     }
 
+    func authors(for comic: Comic) async throws -> [String] {
+        let data = try await request("comics/\(try Self.comicID(comic.id))")
+        guard let row = data["comic"] as? [String: Any] else {
+            throw JMError.message("PicACG 漫画详情数据不完整。")
+        }
+        return (row["author"] as? String).map { [$0] } ?? []
+    }
+
+    func works(by author: String, page: Int) async throws -> ComicSearchBatch {
+        let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        guard let name = author.addingPercentEncoding(withAllowedCharacters: unreserved) else {
+            throw JMError.message("作者名称无效。")
+        }
+        let data = try await request("comics?a=\(name)&s=dd&page=\(page)")
+        let result = try searchPage(data, query: author, page: page)
+        return ComicSearchBatch(comics: result.comics, hasMore: result.hasMore)
+    }
+
     func searchBatch(_ query: ComicSearchQuery, page: Int) async throws -> ComicSearchBatch {
         let terms: [String]
         let tagMode: Bool
@@ -228,6 +246,9 @@ actor PicaAPI: ComicAPI {
     private func sortedSearchPage(_ query: String, page: Int, sort: RecommendationSort) async throws -> SearchPage {
         let data = try await request("comics/advanced-search?page=\(page)", method: "POST",
                                      body: ["categories": [], "keyword": query, "sort": sort.picaOrder])
+        return try searchPage(data, query: query, page: page)
+    }
+    private func searchPage(_ data: [String: Any], query: String, page: Int) throws -> SearchPage {
         guard let collection = data["comics"] as? [String: Any], let docs = collection["docs"] as? [[String: Any]] else {
             throw JMError.message("PicACG 搜索数据无效。")
         }

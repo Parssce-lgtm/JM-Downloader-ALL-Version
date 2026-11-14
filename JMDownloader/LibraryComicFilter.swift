@@ -13,13 +13,15 @@ struct LibraryComicFilter: Equatable {
     var visibility: FavoriteVisibility = .regular
     var showDownloaded = false
     var folder = "全部收藏夹"
+    var hideDownloadedInThumbnails = false
 
     func apply() -> [Comic] {
-        if isSearch { return comics }
         return comics.filter { comic in
             let key = DownloadCatalog.key(comic)
+            let hideDownloaded = recommendations && hideDownloadedInThumbnails && downloaded.contains(key)
+            if isSearch { return !hideDownloaded }
             if recommendations {
-                guard !RecommendationRanking.blocked(comic, blacklist: tagBlacklist),
+                guard !hideDownloaded, !RecommendationRanking.blocked(comic, blacklist: tagBlacklist),
                       !titleBlacklist.contains(where: { RecommendationRanking.normalized(comic.title).contains($0) }),
                       !excluded.contains(key) || pendingDislikes.contains(key) else { return false }
                 return showDownloaded || !downloaded.contains(key)

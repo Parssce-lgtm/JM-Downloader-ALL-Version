@@ -35,6 +35,8 @@ protocol ComicAPI: Sendable {
     func search(_ query: String, page: Int) async throws -> [Comic]
     func searchTag(_ tag: String, page: Int) async throws -> [Comic]
     func searchTags(_ tags: [String], page: Int) async throws -> [Comic]
+    func authors(for comic: Comic) async throws -> [String]
+    func works(by author: String, page: Int) async throws -> ComicSearchBatch
     func recommendations(from favorites: [Comic]) async throws -> [Comic]
     func recommendations(from favorites: [Comic], sort: RecommendationSort) async throws -> [Comic]
     func recommendations(from favorites: [Comic], sort: RecommendationSort, preferredTags: [String], blacklist: [String]) async throws -> [Comic]
@@ -42,6 +44,11 @@ protocol ComicAPI: Sendable {
     func manifest(for comic: Comic) async throws -> [PageAsset]
 }
 extension ComicAPI {
+    func authors(for comic: Comic) async throws -> [String] { [] }
+    func works(by author: String, page: Int) async throws -> ComicSearchBatch {
+        ComicSearchBatch(comics: [], hasMore: false)
+    }
+
     func searchBatch(_ query: ComicSearchQuery, page: Int) async throws -> ComicSearchBatch {
         let comics = try await query.results(using: self, page: page)
         return ComicSearchBatch(comics: comics, hasMore: !comics.isEmpty)

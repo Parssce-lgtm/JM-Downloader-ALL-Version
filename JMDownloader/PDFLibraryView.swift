@@ -130,8 +130,14 @@ private enum LocalPDFLoader {
 }
 
 private enum PDFLibrarySheet: Identifiable {
-    case reader(LocalPDF), details(LocalPDF)
-    var id: String { switch self { case .reader(let file): "reader:" + file.id; case .details(let file): "details:" + file.id } }
+    case reader(LocalPDF), details(LocalPDF), author(LocalPDF)
+    var id: String {
+        switch self {
+        case .reader(let file): "reader:" + file.id
+        case .details(let file): "details:" + file.id
+        case .author(let file): "author:" + file.id
+        }
+    }
 }
 
 private struct PDFDeletionRequest {
@@ -253,6 +259,10 @@ struct PDFLibraryView: View {
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button { sheet = nil } label: { Text("完成").foregroundStyle(.primary) }.tint(.primary) } }
                 }.presentationDragIndicator(.visible)
                 case .details(let file): PDFCoverDetails(file: file)
+                case .author(let file):
+                    ComicAuthorView(store: store, comic: file.platform.flatMap { platform in
+                        file.comicID.isEmpty ? nil : Comic(id: file.comicID, title: file.title, platform: platform)
+                    })
                 }
                 }.preferredColorScheme(store.preferences.colorScheme)
                     .tint(store.preferences.accent)
@@ -347,6 +357,7 @@ struct PDFLibraryView: View {
                     } label: { Label(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin") }
                 }
                 Button { sheet = .details(file) } label: { Label("详细信息", systemImage: "info.circle") }
+                Button { sheet = .author(file) } label: { Label("查看作者信息", systemImage: "person.crop.circle") }
                 Button { toggleDislike(file) } label: {
                     Label(library.isDisliked(file.id) ? "取消不喜欢" : "不喜欢该漫画",
                           systemImage: library.isDisliked(file.id) ? "arrow.uturn.backward" : "hand.thumbsdown")

@@ -183,6 +183,7 @@ private struct LibraryModuleView: View {
         nonmutating set { pageState.deleteIDs = newValue }
     }
     @State private var previewComic: Comic?
+    @State private var authorComic: Comic?
     @State private var onlineComic: Comic?
     @State private var downloadAnchor: String?
     @State private var pendingDownloads: [Comic] = []
@@ -202,7 +203,8 @@ private struct LibraryModuleView: View {
             hidden: store.libraries[store.account]?.hiddenComicKeys ?? [],
             tagBlacklist: store.tagBlacklist, titleBlacklist: store.titleBlacklist,
             visibility: pageState.favoriteVisibility,
-            showDownloaded: showDownloadedRecommendations, folder: folder))
+            showDownloaded: showDownloadedRecommendations, folder: folder,
+            hideDownloadedInThumbnails: store.preferences.thumbnailPreviewEnabled == true))
     }
     private var selectionItems: [Comic] { tab == .downloads ? tasks.map(\.comic) : comics }
     private var catalog: [Comic] {
@@ -234,6 +236,7 @@ private struct LibraryModuleView: View {
             .scrollDismissesKeyboard(.interactively)
             .accessibilityHidden(!isActive)
             .sheet(item: $previewComic) { CoverPreview(comic: $0, preferences: store.preferences) }
+            .sheet(item: $authorComic) { ComicAuthorView(store: store, comic: $0) }
             .sheet(item: $onlineComic) { OnlineComicReader(store: store, comic: $0) }
             .onChangeCompat(of: isActive) { _, active in if !active { dismissTransientControls() } }
             .onChangeCompat(of: store.platform) { _, _ in resetPage() }
@@ -377,8 +380,10 @@ private struct LibraryModuleView: View {
                     } else {
                         AppButton("刷新列表", systemImage: "arrow.clockwise") { refreshCurrentList() }
                         Divider()
-                        AppButton(showDownloadedRecommendations ? "隐藏已下载" : "查看已下载", systemImage: "checkmark.circle") {
-                            showDownloadedRecommendations.toggle(); endSelection()
+                        if store.preferences.thumbnailPreviewEnabled != true {
+                            AppButton(showDownloadedRecommendations ? "隐藏已下载" : "查看已下载", systemImage: "checkmark.circle") {
+                                showDownloadedRecommendations.toggle(); endSelection()
+                            }
                         }
                     }
                     Divider()
@@ -599,6 +604,8 @@ private struct LibraryModuleView: View {
         }
     }
     @ViewBuilder private func comicMenu(_ comic: Comic, anchor: String) -> some View {
+        AppButton("详细信息", systemImage: "info.circle") { previewComic = comic }
+        AppButton("查看作者信息", systemImage: "person.crop.circle") { authorComic = comic }
         if store.preferences.onlinePreviewEnabled == true && (tab == .favorites || tab == .recommendations) {
             AppButton("在线预览", systemImage: "book") { onlineComic = comic }
         }

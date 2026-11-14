@@ -9,6 +9,9 @@ struct OnlineComicReader: View {
     @State private var pages: [PageAsset] = []
     @State private var failure: String?
     @State private var retry = 0
+    @State private var visiblePages = Set<Int>()
+    @Namespace private var viewport
+
     var body: some View {
         NavigationStack {
             Group {
@@ -19,11 +22,28 @@ struct OnlineComicReader: View {
                     }.padding()
                 } else if pages.isEmpty { ProgressView("正在加载…") }
                 else {
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            ForEach(pages.indices, id: \.self) { index in
-                                OnlinePageView(page: pages[index], platform: comic.source, preferences: store.preferences)
+                    GeometryReader { geometry in
+                        ScrollView {
+                            LazyVStack(spacing: 0) {
+                                ForEach(pages.indices, id: \.self) { index in
+                                    OnlinePageView(page: pages[index], platform: comic.source,
+                                                   preferences: store.preferences, isVisible: visiblePages.contains(index))
+                                        .background {
+                                            GeometryReader { row in
+                                                Color.clear.preference(key: OnlinePageBounds.self,
+                                                    value: [index: row.frame(in: .named(viewport))])
+                                            }
+                                        }
+                                }
                             }
+                        }
+                        .coordinateSpace(name: viewport)
+                        .onPreferenceChange(OnlinePageBounds.self) { bounds in
+                            let visible = bounds
+                                .filter { $0.value.maxY > 0 && $0.value.minY < geometry.size.height }
+                                .keys.sorted().prefix(2)
+                            let next = Set(visible)
+                            if next != visiblePages { visiblePages = next }
                         }
                     }.accessibilityIdentifier("onlineComicReader")
                 }
@@ -57,23 +77,41 @@ struct OnlineComicReader: View {
     }
 }
 
+private struct OnlinePageBounds: PreferenceKey {
+    static let defaultValue: [Int: CGRect] = [:]
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue()) { _, next in next }
+    }
+}
+
 private struct OnlinePageView: View {
     let page: PageAsset
     let platform: ComicPlatform
     let preferences: Preferences
+    let isVisible: Bool
     @State private var image: CGImage?
     @State private var aspect: CGFloat = 0.7
     @State private var failure: String?
     @State private var retry = 0
+
+    private struct ImageRequest: Equatable {
+        let isVisible: Bool
+        let retry: Int
+    }
+
     var body: some View {
         Color.clear.aspectRatio(aspect, contentMode: .fit)
             .overlay {
-                if let image { Image(decorative: image, scale: 1).resizable().scaledToFit().comicImageBrightness() }
-                else if let failure {
-                    VStack { Text(failure).font(.caption); Button("重试此页") { retry += 1 } }.padding()
-                } else { ProgressView() }
+                if isVisible {
+                    if let image { Image(decorative: image, scale: 1).resizable().scaledToFit().comicImageBrightness() }
+                    else if let failure {
+                        VStack { Text(failure).font(.caption); Button("重试此页") { retry += 1 } }.padding()
+                    } else { ProgressView() }
+                }
             }
-            .task(id: retry) {
+            .task(id: ImageRequest(isVisible: isVisible, retry: retry)) {
+                guard isVisible else { image = nil; return }
+                guard image == nil else { return }
                 failure = nil
                 do {
                     let result = try await OnlinePageLoader.shared.load(page, platform: platform, preferences: preferences)
@@ -92,6 +130,7 @@ actor OnlinePageLoader {
     private var cacheGeneration = UUID()
     private let images: NSCache<NSString, CGImage> = {
         let cache = NSCache<NSString, CGImage>()
+        cache.countLimit = 2
         cache.totalCostLimit = 32 * 1024 * 1024
         return cache
     }()
@@ -122,7 +161,7 @@ actor OnlinePageLoader {
                 guard (200..<300).contains(response.statusCode) else { throw ImageHTTPError(status: response.statusCode) }
                 try Task.checkCancellation()
                 let image = try ImagePipeline.decoded(data, page: page)
-                // Bound decoded images kept by the lazy reader, preserving aspect ratio.
+                // Bound the size of each decoded image while preserving its aspect ratio.
                 let ratio = min(1, 1200 / CGFloat(image.width), 6000 / CGFloat(image.height))
                 guard ratio < 1 else {
                     if generation == cacheGeneration { images.setObject(image, forKey: key, cost: image.bytesPerRow * image.height) }

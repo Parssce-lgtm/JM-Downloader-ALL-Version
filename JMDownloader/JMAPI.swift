@@ -202,6 +202,17 @@ actor JMAPI: ComicAPI {
         try await searchBatch(.tags(tags), page: page).comics
     }
 
+    func authors(for comic: Comic) async throws -> [String] {
+        let detail = try await request("/album", query: ["id": try Validation.numericID(comic.id)])
+        let value = detail["author"]
+        return value as? [String] ?? (value as? String).map { [$0] } ?? []
+    }
+
+    func works(by author: String, page: Int) async throws -> ComicSearchBatch {
+        let result = try await sortedSearchPage(author, page: page, sort: .latest, mainTag: "2")
+        return ComicSearchBatch(comics: result.comics, hasMore: result.hasMore)
+    }
+
     func searchBatch(_ query: ComicSearchQuery, page: Int) async throws -> ComicSearchBatch {
         if case .text(let value) = query {
             let number = value.lowercased().hasPrefix("jm") ? String(value.dropFirst(2)).trimmingCharacters(in: .whitespaces) : value
