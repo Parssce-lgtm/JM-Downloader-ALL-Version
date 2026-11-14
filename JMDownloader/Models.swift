@@ -31,6 +31,7 @@ protocol ComicAPI: Sendable {
     func login(username: String, password: String) async throws
     func favorites() async throws -> [Comic]
     func favorites(progress: @escaping LibraryProgressHandler) async throws -> [Comic]
+    func searchBatch(_ query: ComicSearchQuery, page: Int) async throws -> ComicSearchBatch
     func search(_ query: String, page: Int) async throws -> [Comic]
     func searchTag(_ tag: String, page: Int) async throws -> [Comic]
     func searchTags(_ tags: [String], page: Int) async throws -> [Comic]
@@ -41,6 +42,11 @@ protocol ComicAPI: Sendable {
     func manifest(for comic: Comic) async throws -> [PageAsset]
 }
 extension ComicAPI {
+    func searchBatch(_ query: ComicSearchQuery, page: Int) async throws -> ComicSearchBatch {
+        let comics = try await query.results(using: self, page: page)
+        return ComicSearchBatch(comics: comics, hasMore: !comics.isEmpty)
+    }
+
     func searchTags(_ tags: [String], page: Int) async throws -> [Comic] {
         guard let first = tags.first, tags.allSatisfy({ !$0.isEmpty }) else { throw JMError.message("请输入完整标签。") }
         // The first exact tag supplies candidates; complete metadata must contain every tag.

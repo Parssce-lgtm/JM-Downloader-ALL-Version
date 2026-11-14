@@ -55,19 +55,17 @@ private struct ComicBrightnessSlider: View {
             if !editing { saveLevel() }
         }
         .settingsSwitchTint()
-        .disabled(colorScheme != .dark)
         .accessibilityValue("\(level) 档")
         .accessibilityIdentifier("comicBrightnessSlider")
         .onChangeCompat(of: position) { _, _ in
             if !isEditing { saveLevel() }
         }
         let percent = Int(Preferences.comicBrightnessMultiplier(for: level) * 100)
-        Text(colorScheme == .dark ? "\(level) 档 · \(percent)% 亮度" : "仅在深色模式下可调整")
+        Text("\(level) 档 · \(percent)% 亮度" + (colorScheme == .dark ? "" : "（仅深色模式生效）"))
             .font(.footnote).foregroundStyle(.secondary)
     }
 
     private func saveLevel() {
-        guard colorScheme == .dark else { return }
         let selected = level
         if position != Double(selected) { position = Double(selected) }
         guard selected != store.preferences.comicBrightnessLevel else { return }
@@ -86,6 +84,7 @@ private enum PDFSort: String, CaseIterable {
 private struct PDFMenuState: Equatable {
     let sort: PDFSort
     let usesThumbnails: Bool
+    let categorizes: Bool
 }
 
 private enum LocalPDFLoader {
@@ -151,6 +150,7 @@ struct PDFLibraryView: View {
     @State private var query = ""
     @State private var searchVisible = false
     @State private var sort: PDFSort = .time
+    @State private var expandedCategories = Set<String>()
     @State private var loading = false
     @State private var failure: String?
     @State private var sheet: PDFLibrarySheet?
@@ -192,10 +192,13 @@ struct PDFLibraryView: View {
                 Button { searchVisible.toggle(); searchFocused = searchVisible } label: { Label("搜索", systemImage: "magnifyingglass") }
                     .accessibilityIdentifier("openLocalPDFSearch")
                 Spacer()
-                StableControl(key: PDFMenuState(sort: sort, usesThumbnails: usesThumbnails)) {
+                StableControl(key: PDFMenuState(sort: sort, usesThumbnails: usesThumbnails, categorizes: library.arrangement.categorizes)) {
                     Menu {
                         Picker("排序", selection: $sort) { ForEach(PDFSort.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                         Divider()
+                        Toggle("分类", isOn: Binding(get: { library.arrangement.categorizes }, set: { enabled in
+                            updateArrangement { $0.categorizes = enabled }
+                        }))
                         PreviewModeMenuButton(store: store, usesThumbnails: usesThumbnails, showsIcon: false)
                     } label: { Label("更多", systemImage: "ellipsis.circle") }
                     .menuOrder(.fixed)
@@ -211,12 +214,22 @@ struct PDFLibraryView: View {
             ScrollView {
                 LazyVStack(spacing: 10) {
                     if loading && files.isEmpty { ProgressView("正在读取 PDF…").padding(32) }
-                    else if displayed.isEmpty {
+                    else if displayed.isEmpty && !library.arrangement.categorizes {
                         AppEmptyView(failure ?? (query.isEmpty ? "这里还没有 PDF" : "没有匹配的 PDF"), systemImage: "doc.richtext",
                             description: Text(query.isEmpty ? "将 PDF 放入软件文件根目录，无需新建文件夹。" : "标签搜索必须以 # 开头；无标签元数据的 PDF 可按漫画名或 JM 号搜索。"))
                     }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: usesThumbnails ? 3 : 1), spacing: 10) {
-                        ForEach(displayed) { file in pdfRow(file) }
+                    if library.arrangement.categorizes {
+                        categoryList(library.arrangement.categories(for: displayed))
+                    } else {
+                        let pinned = displayed.filter { library.arrangement.pinned.contains($0.id) }
+                        let remaining = displayed.filter { !library.arrangement.pinned.contains($0.id) }
+                        if !pinned.isEmpty {
+                            Label("置顶", systemImage: "pin").font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            pdfGrid(pinned)
+                            if !remaining.isEmpty { Divider().padding(.vertical, 4) }
+                        }
+                        pdfGrid(remaining)
                     }
                     Text("\(displayed.count) 个 PDF · 根目录").font(.caption).foregroundStyle(.secondary).padding(.vertical)
                 }.padding(.top, 8).padding(.horizontal, layout.sideInset).padding(.bottom, 48)
@@ -245,6 +258,52 @@ struct PDFLibraryView: View {
                     .tint(store.preferences.accent)
             }
     }
+    private func pdfGrid(_ files: [LocalPDF]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: usesThumbnails ? 3 : 1), spacing: 10) {
+            ForEach(files) { file in pdfRow(file) }
+        }
+    }
+
+    private func categoryList(_ groups: [PDFCategory]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(groups) { group in
+                if group.id != groups.first?.id { Divider().padding(.leading, 44) }
+                let expanded = expandedCategories.contains(group.id)
+                Button {
+                    if expanded { expandedCategories.remove(group.id) }
+                    else { expandedCategories.insert(group.id) }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: group.id == "favorites" ? "star" : "folder").frame(width: 24)
+                        Text(group.title).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(group.files.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
+                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(expanded ? "已展开" : "已收起")
+                if expanded {
+                    if group.files.isEmpty {
+                        Text("暂无收藏").font(.caption).foregroundStyle(.secondary).padding(.bottom, 12)
+                    } else {
+                        pdfGrid(group.files).padding(.bottom, 8)
+                    }
+                }
+            }
+        }
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
+    }
+
+    private func updateArrangement(_ update: (inout PDFShelfArrangement) -> Void) {
+        do { try library.updateArrangement(update) }
+        catch { actionFailure = error.localizedDescription }
+    }
+
     private func pdfRow(_ file: LocalPDF) -> some View {
         Button { sheet = .reader(file) } label: {
             if usesThumbnails {
@@ -270,6 +329,23 @@ struct PDFLibraryView: View {
             .accessibilityValue(library.isDisliked(file.id) ? "不喜欢" : "")
             .disabled(busy.contains(file.id))
             .contextMenu {
+                if library.arrangement.categorizes {
+                    let favorite = library.arrangement.favorites.contains(file.comicKey)
+                    Button {
+                        updateArrangement {
+                            if favorite { $0.favorites.remove(file.comicKey) }
+                            else { $0.favorites.insert(file.comicKey) }
+                        }
+                    } label: { Label(favorite ? "取消收藏" : "收藏", systemImage: favorite ? "star.slash" : "star") }
+                } else {
+                    let pinned = library.arrangement.pinned.contains(file.id)
+                    Button {
+                        updateArrangement {
+                            if pinned { $0.pinned.remove(file.id) }
+                            else { $0.pinned.insert(file.id) }
+                        }
+                    } label: { Label(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin") }
+                }
                 Button { sheet = .details(file) } label: { Label("详细信息", systemImage: "info.circle") }
                 Button { toggleDislike(file) } label: {
                     Label(library.isDisliked(file.id) ? "取消不喜欢" : "不喜欢该漫画",

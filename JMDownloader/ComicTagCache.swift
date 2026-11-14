@@ -98,12 +98,19 @@ enum ComicSearchQuery: Equatable, Sendable {
     }
 }
 
+struct ComicSearchBatch: Sendable {
+    let comics: [Comic]
+    let hasMore: Bool
+}
+
 enum ComicSearchScope: Hashable { case general, favorites, recommendations }
 struct ComicSearchState {
     var query: ComicSearchQuery?
     var results: [Comic] = []
     var searching = false
     var page = 0
+    var hasMore = false
+    var consecutiveEmptyBatches = 0
     var load = LibraryLoadProgress(stage: "准备搜索")
     var failure: String?
     var failureKind: LibraryFailureKind?

@@ -31,7 +31,7 @@ struct SettingsView: View {
                         .accessibilityIdentifier("developerSettings")
                 }
                 Section("关于") {
-                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "40"))")
+                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "41"))")
                     LabeledContent("系统", value: AppAppearance.systemDescription)
                     NavigationLink("第三方许可") {
                         ScrollView {
@@ -71,6 +71,8 @@ struct CacheSettingsView: View {
     @ObservedObject var store: AppStore
     @State private var clearing = false
     @State private var notice = ""
+    @State private var clearingOnline = false
+    @State private var onlineNotice = ""
     var body: some View {
         Form {
             Section("封面缓存") {
@@ -78,15 +80,24 @@ struct CacheSettingsView: View {
                 Button(clearing ? "正在清理…" : "清理封面缓存") {
                     clearing = true
                     Task {
-                        await store.clearCoverCache()
+                        let success = await store.clearCoverCache()
                         await store.updateCacheSize()
-                        notice = store.coverCacheBytes == 0 ? "封面缓存已清理" : "部分封面正在使用，请稍后再试"
+                        notice = success ? "已完成清理！" : "未能清理封面缓存"
                         clearing = false
                     }
                 }.disabled(clearing).accessibilityIdentifier("clearCoverCache")
-                Text("封面会保存在应用缓存中，返回书架时直接读取。清理仅删除封面缓存，不影响下载进度、账号会话或 PDF。")
-                    .font(.footnote).foregroundStyle(.secondary)
                 if !notice.isEmpty { Text(notice).font(.caption).accessibilityIdentifier("cacheNotice") }
+                Button(clearingOnline ? "正在清理…" : "清理在线预览漫画缓存") {
+                    clearingOnline = true
+                    Task {
+                        await OnlinePageLoader.shared.clearCache()
+                        onlineNotice = "已完成清理！"
+                        clearingOnline = false
+                    }
+                }.disabled(clearingOnline).accessibilityIdentifier("clearOnlinePreviewCache")
+                if !onlineNotice.isEmpty { Text(onlineNotice).font(.caption) }
+                Text("封面缓存用于书架。在线预览缓存用于临时保存读过的页面。")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             Section("下载目录扫描") {
                 Text(store.preferences.directoryName)
@@ -97,6 +108,7 @@ struct CacheSettingsView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }.navigationTitle("缓存与下载目录").task { await store.updateCacheSize() }
+            .onAppear { notice = ""; onlineNotice = "" }
     }
 }
 

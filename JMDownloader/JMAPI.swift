@@ -193,63 +193,77 @@ actor JMAPI: ComicAPI {
         return result.values.sorted { (Int($0.id) ?? 0) > (Int($1.id) ?? 0) }
     }
     func search(_ query: String, page: Int = 1) async throws -> [Comic] {
-        let value = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let number = value.lowercased().hasPrefix("jm") ? String(value.dropFirst(2)).trimmingCharacters(in: .whitespaces) : value
-        if let id = try? Validation.numericID(number) {
-            guard page == 1 else { return [] }
-            return try comics([try await request("/album", query: ["id": id])])
-        }
-        let pages = try await ConcurrentLoad.map(ComicSearchQuery.variants(value), limit: 2) {
-            try await self.sortedSearch($0, page: page, sort: .latest)
-        }
-        let rows = uniqueComics(pages.flatMap { $0 })
-        let verified = try await ConcurrentLoad.map(rows, limit: 6) { comic -> Comic? in
-            do {
-                let full = try await self.searchDetail(comic)
-                return ComicSearchQuery.matchesText(full, value) ? full : nil
-            } catch is RecommendationDetailUnavailable { return nil }
-        }
-        return verified.compactMap { $0 }
+        try await searchBatch(.text(query.trimmingCharacters(in: .whitespacesAndNewlines)), page: page).comics
     }
     func searchTag(_ tag: String, page: Int = 1) async throws -> [Comic] {
-        guard !tag.isEmpty else { throw JMError.message("请输入 # 后面的标签。") }
-        let pages = try await ConcurrentLoad.map(ComicSearchQuery.variants(tag), limit: 2) {
-            try await self.sortedSearch($0, page: page, sort: .latest, mainTag: "3")
-        }
-        let rows = uniqueComics(pages.flatMap { $0 })
-        let full = try await ConcurrentLoad.map(rows, limit: 6) { comic -> Comic? in
-            do { return try await self.searchDetail(comic) }
-            catch is RecommendationDetailUnavailable { return nil }
-        }
-        return full.compactMap { $0 }.filter { ComicSearchQuery.hasTag($0, tag) }
+        try await searchBatch(.tag(tag), page: page).comics
     }
     func searchTags(_ tags: [String], page: Int) async throws -> [Comic] {
-        guard tags.count >= 2, tags.allSatisfy({ !$0.isEmpty }) else { throw JMError.message("请输入完整标签。") }
-        // The mobile API treats '+' as a literal search character. Use the
-        // smallest tag result set as candidates, then verify every album tag.
-        let samples = try await ConcurrentLoad.map(tags, limit: 3) { tag in
-            let variants = try await ConcurrentLoad.map(ComicSearchQuery.variants(tag), limit: 2) {
-                try await self.sortedSearchPage($0, page: 1, sort: .latest, mainTag: "3")
+        try await searchBatch(.tags(tags), page: page).comics
+    }
+
+    func searchBatch(_ query: ComicSearchQuery, page: Int) async throws -> ComicSearchBatch {
+        if case .text(let value) = query {
+            let number = value.lowercased().hasPrefix("jm") ? String(value.dropFirst(2)).trimmingCharacters(in: .whitespaces) : value
+            if let id = try? Validation.numericID(number) {
+                guard page == 1 else { return ComicSearchBatch(comics: [], hasMore: false) }
+                return ComicSearchBatch(comics: try comics([try await request("/album", query: ["id": id])]), hasMore: false)
             }
-            return variants.max(by: { $0.total < $1.total })!
         }
-        guard let chosen = samples.min(by: { $0.total < $1.total }), chosen.total > 0 else { return [] }
-        // One visible batch consumes three consecutive server pages. An empty
-        // intersection on the first server page must not hide later matches.
-        let pageSize = max(1, chosen.comics.count)
-        let pageCount = max(1, (chosen.total + pageSize - 1) / pageSize)
-        let start = (max(1, page) - 1) * 3 + 1
-        guard start <= pageCount else { return [] }
-        let pages = try await ConcurrentLoad.map(Array(start...min(pageCount, start + 2)), limit: 3) { index in
-            if index == 1 { return chosen.comics }
-            return try await self.sortedSearchPage(chosen.query, page: index, sort: .latest, mainTag: "3").comics
+        let terms: [String]
+        let tagMode: Bool
+        let indexes: [Int]
+        var firstPages: [String: SearchPage] = [:]
+        switch query {
+        case .text(let text):
+            terms = ComicSearchQuery.variants(text)
+            tagMode = false
+            indexes = [page]
+        case .tag(let tag):
+            guard !tag.isEmpty else { throw JMError.message("请输入 # 后面的标签。") }
+            terms = ComicSearchQuery.variants(tag)
+            tagMode = true
+            indexes = [page]
+        case .tags(let tags):
+            guard tags.count >= 2, tags.allSatisfy({ !$0.isEmpty }) else { throw JMError.message("请输入完整标签。") }
+            let samples = try await ConcurrentLoad.map(tags, limit: 2) { tag in
+                try await ConcurrentLoad.map(ComicSearchQuery.variants(tag), limit: 2) { term in
+                    try await self.sortedSearchPage(term, page: 1, sort: .latest, mainTag: "3")
+                }
+            }
+            let chosen = samples.min(by: { ($0.map(\.total).max() ?? 0) < ($1.map(\.total).max() ?? 0) }) ?? []
+            terms = chosen.map(\.query)
+            firstPages = Dictionary(uniqueKeysWithValues: chosen.map { ($0.query, $0) })
+            tagMode = true
+            let start = (max(1, page) - 1) * 3 + 1
+            indexes = Array(start...start + 2)
         }
-        let rows = uniqueComics(pages.flatMap { $0 })
-        let full = try await ConcurrentLoad.map(rows, limit: 6) { comic -> Comic? in
+        let sampled = firstPages
+        let batches = try await ConcurrentLoad.map(terms, limit: 2) { term -> [SearchPage] in
+            var result: [SearchPage] = []
+            for index in indexes {
+                if let first = sampled[term], !first.hasMore && index > 1 { break }
+                let current: SearchPage
+                if index == 1, let first = sampled[term] { current = first }
+                else { current = try await self.sortedSearchPage(term, page: index, sort: .latest, mainTag: tagMode ? "3" : "0") }
+                result.append(current)
+                if !current.hasMore { break }
+            }
+            return result
+        }
+        let rows = uniqueComics(batches.flatMap { $0.flatMap(\.comics) })
+        let verified = try await ConcurrentLoad.map(rows, limit: 6) { comic -> Comic? in
             do { return try await self.searchDetail(comic) }
             catch is RecommendationDetailUnavailable { return nil }
+        }.compactMap { $0 }
+        let matches = verified.filter { comic in
+            switch query {
+            case .text(let text): ComicSearchQuery.matchesText(comic, text)
+            case .tag(let tag): ComicSearchQuery.hasTag(comic, tag)
+            case .tags(let tags): tags.allSatisfy { ComicSearchQuery.hasTag(comic, $0) }
+            }
         }
-        return full.compactMap { $0 }.filter { comic in tags.allSatisfy { ComicSearchQuery.hasTag(comic, $0) } }
+        return ComicSearchBatch(comics: matches, hasMore: batches.contains { $0.last?.hasMore == true })
     }
     private func uniqueComics(_ comics: [Comic]) -> [Comic] {
         var seen = Set<String>()
@@ -271,6 +285,7 @@ actor JMAPI: ComicAPI {
         let query: String
         let comics: [Comic]
         let total: Int
+        let hasMore: Bool
     }
     private func sortedSearch(_ query: String, page: Int = 1, sort: RecommendationSort, mainTag: String = "0") async throws -> [Comic] {
         try await sortedSearchPage(query, page: page, sort: sort, mainTag: mainTag).comics
@@ -279,10 +294,12 @@ actor JMAPI: ComicAPI {
         let data = try await request("/search", query: ["search_query": query, "page": "\(page)", "main_tag": mainTag, "o": sort.jmOrder, "t": "a"])
         if !text(data["redirect_aid"]).isEmpty {
             let album = try await request("/album", query: ["id": try Validation.numericID(text(data["redirect_aid"]))])
-            return SearchPage(query: query, comics: try comics([album]), total: 1)
+            return SearchPage(query: query, comics: try comics([album]), total: 1, hasMore: false)
         }
         guard let rows = data["content"] as? [[String: Any]] else { throw JMError.message("搜索列表数据不完整。") }
-        return SearchPage(query: query, comics: try comics(rows), total: Int(text(data["total"])) ?? rows.count)
+        let total = Int(text(data["total"]))
+        let hasMore = !rows.isEmpty && (total.map { page * rows.count < $0 } ?? true)
+        return SearchPage(query: query, comics: try comics(rows), total: total ?? rows.count, hasMore: hasMore)
     }
     func recommendations(from favorites: [Comic]) async throws -> [Comic] {
         try await recommendations(from: favorites, sort: .latest, preferredTags: [], blacklist: [])

@@ -260,12 +260,13 @@ final class AppStore: ObservableObject {
         engine.pauseAll(ids: Set(jobs.filter { $0.comic.source == platform && (account.isEmpty || $0.owner == account) && ($0.state.isRunning || $0.resumeAutomatically == true) }.map(\.id)))
     }
     func updateCacheSize() async { coverCacheBytes = await CoverCache.shared.size() }
-    func clearCoverCache() async {
+    func clearCoverCache() async -> Bool {
         do {
             try await CoverCache.shared.clear()
             coverCacheRevision += 1; coverCacheBytes = 0
             log("封面缓存已清理，下载中的图片及已生成 PDF 保留。")
-        } catch { report(error) }
+            return true
+        } catch { report(error); return false }
     }
     func renewSession(_ owner: String) async throws -> any ComicAPI {
         if let renewal = renewals[owner] { return try await renewal.value }
@@ -531,19 +532,21 @@ final class AppStore: ObservableObject {
                 searches[scope]?.searching = false; searchTasks[scope] = nil
             } }
             do {
-                let comics: [Comic]
-                do { comics = try await LibraryLoadDeadline.run(seconds: 60) { try await query.results(using: api, page: page) } }
+                let batch: ComicSearchBatch
+                do { batch = try await LibraryLoadDeadline.run(seconds: 60) { try await api.searchBatch(query, page: page) } }
                 catch JMError.authenticationExpired {
                     let renewed = try await renewSession(owner)
-                    comics = try await LibraryLoadDeadline.run(seconds: 60) { try await query.results(using: renewed, page: page) }
+                    batch = try await LibraryLoadDeadline.run(seconds: 60) { try await renewed.searchBatch(query, page: page) }
                 }
                 try Task.checkCancellation()
                 guard stamp == generation && requestID == searchIDs[scope] else { return }
                 var current = searchState(scope)
                 var seen = Set((page == 1 ? [] : current.results).map(DownloadCatalog.key))
-                let unique = comics.filter { seen.insert(DownloadCatalog.key($0)).inserted }
+                let unique = batch.comics.filter { seen.insert(DownloadCatalog.key($0)).inserted }
                 current.results = page == 1 ? unique : current.results + unique
                 current.page = page
+                current.hasMore = batch.hasMore
+                current.consecutiveEmptyBatches = unique.isEmpty ? (page == 1 ? 1 : current.consecutiveEmptyBatches + 1) : 0
                 current.load = .init(stage: "搜索完成，共 \(current.results.count) 部", fraction: 1)
                 searches[scope] = current
             } catch is CancellationError { } catch { if stamp == generation && requestID == searchIDs[scope] {

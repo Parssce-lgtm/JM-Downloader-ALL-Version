@@ -308,8 +308,19 @@ private struct LibraryModuleView: View {
                             }
                         }
                     }
-                    if globalSearch && searchState.page > 0 {
-                            Button("加载更多") { store.search(submittedQuery, page: searchState.page + 1, scope: searchScope) }.disabled(searchState.searching)
+                    if globalSearch && searchState.page > 0 && (searchState.hasMore || searchState.failure != nil) {
+                        let next = searchState.page + 1
+                        if searchState.searching {
+                            ProgressView().padding(.vertical, 8)
+                        } else {
+                            Button(searchState.failure == nil ? "加载更多" : "重试加载更多") {
+                                store.search(submittedQuery, page: next, scope: searchScope)
+                            }
+                            .task(id: next) {
+                                guard isActive, !searchState.searching, searchState.failure == nil, searchState.consecutiveEmptyBatches < 3 else { return }
+                                store.search(submittedQuery, page: next, scope: searchScope)
+                            }
+                        }
                     }
                 }.padding(.bottom, 100 + bottomInset)
             }

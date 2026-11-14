@@ -41,8 +41,10 @@ actor ImagePipeline {
         try DownloadStorage.prepare(DiskStore.cache(job.id))
         let temporary = DiskStore.cache(job.id).appendingPathComponent(UUID().uuidString + ".partial.pdf")
         defer { try? fm.removeItem(at: temporary) }
+        let metadata: [String: Any] = [kCGPDFContextTitle as String: job.comic.title,
+                                       kCGPDFContextKeywords as String: job.comic.tags]
         guard let consumer = CGDataConsumer(url: temporary as CFURL),
-              let context = CGContext(consumer: consumer, mediaBox: nil, nil) else { throw JMError.message("无法在应用内部创建 PDF，请检查剩余存储空间。") }
+              let context = CGContext(consumer: consumer, mediaBox: nil, metadata as CFDictionary) else { throw JMError.message("无法在应用内部创建 PDF，请检查剩余存储空间。") }
         var skipped = Set<Int>()
         var written = 0
         var lastProgress = Date.distantPast

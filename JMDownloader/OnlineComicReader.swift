@@ -87,8 +87,14 @@ private struct OnlinePageView: View {
 }
 
 // Independent ephemeral media session: no account cookies, download jobs or PDF writes.
-private actor OnlinePageLoader {
+actor OnlinePageLoader {
     static let shared = OnlinePageLoader()
+    private var cacheGeneration = UUID()
+    private let images: NSCache<NSString, CGImage> = {
+        let cache = NSCache<NSString, CGImage>()
+        cache.totalCostLimit = 32 * 1024 * 1024
+        return cache
+    }()
     private let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.httpMaximumConnectionsPerHost = 3
@@ -96,7 +102,16 @@ private actor OnlinePageLoader {
         config.timeoutIntervalForResource = 60
         return URLSession(configuration: config)
     }()
+    func clearCache() {
+        cacheGeneration = UUID()
+        images.removeAllObjects()
+        session.configuration.urlCache?.removeAllCachedResponses()
+    }
+
     func load(_ page: PageAsset, platform: ComicPlatform, preferences: Preferences) async throws -> CGImage {
+        let key = "\(platform.rawValue):\(page.url.absoluteString):\(page.chapterID):\(page.filename):\(page.scrambleID)" as NSString
+        let generation = cacheGeneration
+        if let cached = images.object(forKey: key) { return cached }
         let urls = platform == .picacg ? MediaRequest.picaURLs(page.url) : [page.url]
         var lastError: Error = JMError.message("无法加载图片。")
         for url in urls {
@@ -109,7 +124,10 @@ private actor OnlinePageLoader {
                 let image = try ImagePipeline.decoded(data, page: page)
                 // Bound decoded images kept by the lazy reader, preserving aspect ratio.
                 let ratio = min(1, 1200 / CGFloat(image.width), 6000 / CGFloat(image.height))
-                guard ratio < 1 else { return image }
+                guard ratio < 1 else {
+                    if generation == cacheGeneration { images.setObject(image, forKey: key, cost: image.bytesPerRow * image.height) }
+                    return image
+                }
                 let width = max(1, Int(CGFloat(image.width) * ratio))
                 let height = max(1, Int(CGFloat(image.height) * ratio))
                 guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -117,6 +135,7 @@ private actor OnlinePageLoader {
                 context.interpolationQuality = .high
                 context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
                 guard let resized = context.makeImage() else { throw JMError.message("无法读取图片。") }
+                if generation == cacheGeneration { images.setObject(resized, forKey: key, cost: resized.bytesPerRow * resized.height) }
                 return resized
             } catch {
                 if Task.isCancelled { throw CancellationError() }
