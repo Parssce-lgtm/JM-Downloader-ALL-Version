@@ -190,6 +190,7 @@ struct PDFLibraryView: View {
     @State private var searchVisible = false
     @State private var sort: PDFSort = .time
     @State private var expandedCategories = Set<String>()
+    @State private var categoryInTransition: String?
     @State private var loading = false
     @State private var failure: String?
     @State private var sheet: PDFLibrarySheet?
@@ -331,7 +332,7 @@ struct PDFLibraryView: View {
                     .tint(store.preferences.accent)
             }
     }
-    private func pdfGrid(_ files: [LocalPDF]) -> some View {
+    private func pdfGrid<Files: RandomAccessCollection>(_ files: Files) -> some View where Files.Element == LocalPDF {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: usesThumbnails ? 3 : 1), spacing: 10) {
             ForEach(files) { file in pdfRow(file) }
         }
@@ -341,12 +342,12 @@ struct PDFLibraryView: View {
         LazyVStack(spacing: 6) {
             ForEach(groups) { group in
                 let expanded = expandedCategories.contains(group.id)
+                let animating = categoryInTransition == group.id && !reduceMotion
+                let animatedCards = group.files.prefix(9)
+                let remainingCards = group.files.dropFirst(animatedCards.count)
                 VStack(spacing: 0) {
                     Button {
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) {
-                            if expanded { expandedCategories.remove(group.id) }
-                            else { expandedCategories.insert(group.id) }
-                        }
+                        toggleCategory(group.id)
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: group.id == "favorites" ? "star" : "folder").frame(width: 24)
@@ -364,22 +365,43 @@ struct PDFLibraryView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .allowsHitTesting(categoryInTransition == nil)
                     .accessibilityValue(expanded ? "已展开" : "已收起")
                     PDFCategoryReveal(progress: expanded ? 1 : 0) {
                         Group {
                             if group.files.isEmpty {
                                 Text("暂无收藏").font(.caption).foregroundStyle(.secondary).padding(.vertical, 8)
                             } else {
-                                pdfGrid(group.files)
+                                pdfGrid(animatedCards)
                             }
                         }
                         .padding(.top, 6)
                     }
                     .clipped()
-                    .allowsHitTesting(expanded)
+                    .allowsHitTesting(expanded && !animating)
                     .accessibilityHidden(!expanded)
+                    if expanded && !animating && !remainingCards.isEmpty {
+                        pdfGrid(remainingCards)
+                            .padding(.top, 10)
+                            .transition(.identity)
+                    }
                 }
             }
+        }
+    }
+
+    private func toggleCategory(_ id: String) {
+        guard categoryInTransition == nil else { return }
+        categoryInTransition = id
+        let animation = reduceMotion ? nil : Animation.easeInOut(duration: 0.24)
+        withAnimation(animation) {
+            if expandedCategories.contains(id) { expandedCategories.remove(id) }
+            else { expandedCategories.insert(id) }
+        }
+        // Keep the remainder out of the reveal layout while the first rows animate.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            categoryInTransition = nil
         }
     }
 
