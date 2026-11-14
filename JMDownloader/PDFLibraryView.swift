@@ -197,6 +197,7 @@ struct PDFLibraryView: View {
     @ObservedObject private var library: LocalPDFLibraryState
     @Environment(\.appLayout) private var layout
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var selectionGlass
     @State private var query = ""
@@ -217,6 +218,7 @@ struct PDFLibraryView: View {
     @FocusState private var searchFocused: Bool
     private var files: [LocalPDF] { library.files }
     private var displaysThumbnails: Bool { library.arrangement.categorizes || usesThumbnails }
+    private var selectionBottomPadding: CGFloat { max(6, bottomInset - 6) }
 
     private struct CategorySource: Equatable {
         let files: [LocalPDF]
@@ -322,14 +324,22 @@ struct PDFLibraryView: View {
                 }
                 .padding(.top, 8)
                 .padding(.horizontal, layout.sideInset)
-                .padding(.bottom, selecting ? max(48, bottomInset + 62) : 48)
+                .padding(.bottom, selecting ? selectionBottomPadding + 60 : 48)
             }.scrollIndicators(.hidden)
                 .refreshable { await reload() }
                 .libraryScrollEdges()
         }
             .overlay(alignment: .bottom) {
-                floatingSelectionControls(selected)
-                    .padding(.bottom, bottomInset + 6)
+                ZStack(alignment: .bottom) {
+                    if selecting {
+                        selectionEdgeBackdrop
+                            .transition(.opacity)
+                    }
+                    floatingSelectionControls(selected)
+                        .padding(.bottom, selectionBottomPadding)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .ignoresSafeArea(.container, edges: .bottom)
             }
             .scrollDismissesKeyboard(.interactively)
             .modifier(AnchoredDeletionConfirmation(bottomInset: bottomInset, isPresented: Binding(
@@ -450,6 +460,28 @@ struct PDFLibraryView: View {
     private func updateArrangement(_ update: (inout PDFShelfArrangement) -> Void) {
         do { try library.updateArrangement(update) }
         catch { actionFailure = error.localizedDescription }
+    }
+
+    private var selectionEdgeBackdrop: some View {
+        let edgeColor: Color = colorScheme == .dark ? .black : Color(uiColor: .systemBackground)
+        return ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+                .mask {
+                    LinearGradient(stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black.opacity(0.75), location: 0.55),
+                        .init(color: .black, location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0),
+                .init(color: edgeColor.opacity(0.25), location: 0.42),
+                .init(color: edgeColor.opacity(0.78), location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+        }
+        .frame(height: selectionBottomPadding + 68)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder private func floatingSelectionControls(_ selected: [LocalPDF]) -> some View {
