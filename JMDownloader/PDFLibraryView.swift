@@ -105,7 +105,7 @@ private enum LocalPDFLoader {
                 let attributes = document.documentAttributes ?? [:]
                 let keywords = (attributes[PDFDocumentAttribute.keywordsAttribute] as? [String])
                     ?? (attributes[PDFDocumentAttribute.keywordsAttribute] as? String)?.components(separatedBy: CharacterSet(charactersIn: ",;、\n")) ?? []
-                let tags = Array(Set((comic?.tags ?? []) + keywords)).filter { !$0.isEmpty }
+                let tags = Set((comic?.tags ?? []) + keywords).filter { !$0.isEmpty }.sorted()
                 return LocalPDF(url: url, title: comic?.title ?? (attributes[PDFDocumentAttribute.titleAttribute] as? String) ?? url.deletingPathExtension().lastPathComponent,
                     comicID: comic?.id ?? key?.components(separatedBy: ":").last ?? "",
                     platform: comic?.source ?? key.flatMap { ComicPlatform(rawValue: $0.components(separatedBy: ":")[0]) },
@@ -138,12 +138,12 @@ private struct PDFDeletionRequest {
 struct PDFLibraryView: View {
     // Files and reader state change through explicit reloads, not download ticks.
     let store: AppStore
+    let isActive: Bool
     let usesThumbnails: Bool
     let onAuthor: (Comic?) -> Void
     @ObservedObject private var library: LocalPDFLibraryState
     @Environment(\.appLayout) private var layout
     @Environment(\.scenePhase) private var scenePhase
-    @State private var files: [LocalPDF] = []
     @State private var query = ""
     @State private var searchVisible = false
     @State private var sort: PDFSort = .time
@@ -154,9 +154,18 @@ struct PDFLibraryView: View {
     @State private var deletion: PDFDeletionRequest?
     @State private var busy = Set<String>()
     @State private var actionFailure: String?
+    @State private var fileRevision = 0
     @FocusState private var searchFocused: Bool
-    init(store: AppStore, usesThumbnails: Bool, onAuthor: @escaping (Comic?) -> Void) {
+    private var files: [LocalPDF] { library.files }
+
+    private struct CategorySource: Equatable {
+        let files: [LocalPDF]
+        let favorites: Set<String>
+        let ready: Bool
+    }
+    init(store: AppStore, isActive: Bool, usesThumbnails: Bool, onAuthor: @escaping (Comic?) -> Void) {
         self.store = store
+        self.isActive = isActive
         self.usesThumbnails = usesThumbnails
         self.onAuthor = onAuthor
         library = store.pdfLibrary
@@ -185,6 +194,8 @@ struct PDFLibraryView: View {
     }
     var body: some View {
         let displayed = visible
+        let categorySource = CategorySource(files: files.filter { library.isVisible($0.id) },
+                                            favorites: library.arrangement.favorites, ready: library.hasScannedFiles)
         return VStack(spacing: 6) {
             HStack(spacing: 18) {
                 Button { searchVisible.toggle(); searchFocused = searchVisible } label: { Label("搜索", systemImage: "magnifyingglass") }
@@ -211,13 +222,17 @@ struct PDFLibraryView: View {
             }
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    if loading && files.isEmpty { ProgressView("正在读取 PDF…").padding(32) }
-                    else if displayed.isEmpty && !library.arrangement.categorizes {
+                    if !library.hasScannedFiles && failure == nil { ProgressView("正在读取 PDF…").padding(32) }
+                    else if displayed.isEmpty && (!library.arrangement.categorizes || failure != nil) {
                         AppEmptyView(failure ?? (query.isEmpty ? "这里还没有 PDF" : "没有匹配的 PDF"), systemImage: "doc.richtext",
                             description: Text(query.isEmpty ? "将 PDF 放入软件文件根目录，无需新建文件夹。" : "标签搜索必须以 # 开头；无标签元数据的 PDF 可按漫画名或 JM 号搜索。"))
                     }
                     if library.arrangement.categorizes {
-                        categoryList(library.arrangement.categories(for: displayed))
+                        if let index = library.categoryIndex {
+                            categoryList(index.categories(for: displayed))
+                        } else if library.hasScannedFiles {
+                            ProgressView("正在整理分类…").padding(32)
+                        }
                     } else {
                         let pinned = displayed.filter { library.arrangement.pinned.contains($0.id) }
                         let remaining = displayed.filter { !library.arrangement.pinned.contains($0.id) }
@@ -235,7 +250,22 @@ struct PDFLibraryView: View {
                 .refreshable { await reload() }
                 .libraryScrollEdges()
         }.scrollDismissesKeyboard(.interactively)
-            .task { await reload() }
+            .modifier(CenteredDeletionConfirmation(isPresented: Binding(
+                get: { deletion != nil }, set: { if !$0 { deletion = nil } }
+            )) {
+                if let request = deletion {
+                    ComicConfirmationPopover(title: request.dislike ? "不喜欢并删除？" : "删除源PDF？", message: "", tint: .red,
+                        identifier: "confirmDeletePDF", destructive: true, singleLine: true) {
+                            deletion = nil
+                            delete(request)
+                        }
+                }
+            })
+            .task(id: isActive) { if isActive { await reload() } }
+            .task(id: categorySource) {
+                guard categorySource.ready else { return }
+                await library.prepareCategories(for: categorySource.files)
+            }
             .onChangeCompat(of: scenePhase) { _, phase in if phase == .active { Task { await reload() } } }
             .alert("操作未完成", isPresented: Binding(get: { actionFailure != nil }, set: { if !$0 { actionFailure = nil } })) {
                 Button("好", role: .cancel) { actionFailure = nil }
@@ -361,13 +391,6 @@ struct PDFLibraryView: View {
                     Label("不喜欢并删除源文件", systemImage: "hand.thumbsdown")
                 }
             }
-            .popover(isPresented: Binding(get: { deletion?.file.id == file.id }, set: { if !$0 { deletion = nil } }), attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
-                ComicConfirmationPopover(title: deletion?.dislike == true ? "不喜欢并删除？" : "删除源PDF？", message: "", tint: .red,
-                    identifier: "confirmDeletePDF", destructive: true, singleLine: true) {
-                        guard let request = deletion else { return }
-                        deletion = nil; delete(request)
-                    }
-            }
     }
     private func toggleDislike(_ file: LocalPDF) {
         if library.isDisliked(file.id) {
@@ -398,7 +421,8 @@ struct PDFLibraryView: View {
                     let thumbnail = library.isDisliked(request.file.id) ? nil : await cover(request.file)
                     try library.dislikeAndDelete(request.file, cover: thumbnail)
                 } else { try library.deleteSource(request.file) }
-                files.removeAll { $0.id == request.file.id }
+                fileRevision += 1
+                library.updateFiles(files.filter { $0.id != request.file.id })
                 store.scanDownloadDirectory()
             } catch {
                 actionFailure = request.dislike && library.isDisliked(request.file.id)
@@ -410,14 +434,24 @@ struct PDFLibraryView: View {
         guard !loading else { return }
         loading = true; failure = nil
         defer { loading = false }
+        let revision = fileRevision
         let identities = await LocalPDFLoader.identities()
         var comics = store.jobs.map(\.comic)
         for (account, library) in store.libraries {
             let known = library.favorites + library.excluded + (library.hiddenComics ?? [])
             comics += await ComicTagCache.persistent(account: account).restoring(known + identities)
         }
-        do { files = try await LocalPDFLoader.scan(comics: comics) }
-        catch { failure = error.localizedDescription }
+        do {
+            let scanned = try await LocalPDFLoader.scan(comics: comics)
+            try Task.checkCancellation()
+            if fileRevision == revision {
+                library.updateFiles(scanned)
+            } else {
+                library.updateFiles(scanned.filter { FileManager.default.fileExists(atPath: $0.url.path) })
+            }
+        } catch {
+            if !Task.isCancelled { failure = error.localizedDescription }
+        }
     }
 }
 

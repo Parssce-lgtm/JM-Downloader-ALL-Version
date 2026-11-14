@@ -1,12 +1,12 @@
 import Foundation
 import Combine
 
-struct LocalPDF: Identifiable, Sendable {
+struct LocalPDF: Identifiable, Equatable, Sendable {
     let url: URL
     let title: String
     let comicID: String
     let platform: ComicPlatform?
-    let tags: [String]
+    var tags: [String]
     let pages: Int
     let bytes: Int64
     let date: Date
@@ -28,13 +28,13 @@ struct LocalPDFExclusion: Codable, Identifiable, Equatable, Sendable {
     var id: String { filename }
 }
 
-struct PDFCategory: Identifiable {
+struct PDFCategory: Identifiable, Sendable {
     let id: String
     let title: String
     let files: [LocalPDF]
 }
 
-struct PDFShelfArrangement: Codable, Equatable {
+struct PDFShelfArrangement: Codable, Equatable, Sendable {
     var categorizes = false
     var pinned = Set<String>()
     var favorites = Set<String>()
@@ -79,10 +79,54 @@ struct PDFShelfArrangement: Codable, Equatable {
     }
 }
 
+struct PDFCategoryIndex: Codable, Sendable {
+    struct Input: Equatable, Codable, Sendable {
+        let tagsByComic: [String: [String]]
+        let favorites: Set<String>
+    }
+
+    private struct Group: Codable, Sendable {
+        let id: String
+        let title: String
+    }
+
+    let input: Input
+    private let groups: [Group]
+    private let membership: [String: String]
+
+    init(input: Input, categories: [PDFCategory]) {
+        self.input = input
+        groups = categories.map { Group(id: $0.id, title: $0.title) }
+        membership = Dictionary(uniqueKeysWithValues: categories.flatMap { group in
+            group.files.map { ($0.comicKey, group.id) }
+        })
+    }
+
+    func categories(for files: [LocalPDF]) -> [PDFCategory] {
+        var seen = Set<String>()
+        var byGroup: [String: [LocalPDF]] = [:]
+        for file in files where seen.insert(file.comicKey).inserted {
+            byGroup[membership[file.comicKey] ?? "other", default: []].append(file)
+        }
+        var result = groups.compactMap { group -> PDFCategory? in
+            let members = byGroup.removeValue(forKey: group.id) ?? []
+            guard group.id == "favorites" || !members.isEmpty else { return nil }
+            return PDFCategory(id: group.id, title: group.title, files: members)
+        }
+        if let others = byGroup["other"], !others.isEmpty {
+            result.append(PDFCategory(id: "other", title: "未分类", files: others))
+        }
+        return result
+    }
+}
+
 @MainActor
 final class LocalPDFLibraryState: ObservableObject {
     @Published private(set) var exclusions: [LocalPDFExclusion] = []
     @Published private(set) var arrangement = PDFShelfArrangement()
+    @Published private(set) var categoryIndex: PDFCategoryIndex?
+    @Published private(set) var files: [LocalPDF] = []
+    @Published private(set) var hasScannedFiles = false
     let documents: URL
     private let persistenceURL: URL?
     private var hiddenAtLaunch = Set<String>()
@@ -92,6 +136,9 @@ final class LocalPDFLibraryState: ObservableObject {
     init(documents: URL = DiskStore.documents, persistenceURL: URL? = nil) {
         self.documents = documents.standardizedFileURL
         self.persistenceURL = persistenceURL
+        if let url = categoryIndexURL, let data = try? Data(contentsOf: url) {
+            categoryIndex = try? JSONDecoder().decode(PDFCategoryIndex.self, from: data)
+        }
         if let url = arrangementURL, FileManager.default.fileExists(atPath: url.path) {
             do { arrangement = try JSONDecoder().decode(PDFShelfArrangement.self, from: Data(contentsOf: url)) }
             catch { arrangementLoadFailed = true }
@@ -109,6 +156,45 @@ final class LocalPDFLibraryState: ObservableObject {
 
     private var arrangementURL: URL? {
         persistenceURL.map { $0.deletingPathExtension().appendingPathExtension("arrangement.json") }
+    }
+
+    private var categoryIndexURL: URL? {
+        persistenceURL.map { $0.deletingPathExtension().appendingPathExtension("categories.json") }
+    }
+
+    func updateFiles(_ files: [LocalPDF]) {
+        if self.files != files { self.files = files }
+        if !hasScannedFiles { hasScannedFiles = true }
+    }
+
+    func prepareCategories(for files: [LocalPDF]) async {
+        let favorites = arrangement.favorites
+        let task = Task.detached(priority: .utility) {
+            var tags = [String: Set<String>]()
+            for file in files { tags[file.comicKey, default: []].formUnion(file.tags) }
+            let input = PDFCategoryIndex.Input(tagsByComic: tags.mapValues { $0.sorted() }, favorites: favorites)
+            return input
+        }
+        let input = await task.value
+        guard !Task.isCancelled, categoryIndex?.input != input else { return }
+        let rebuild = Task.detached(priority: .utility) {
+            // A duplicate PDF may contain extra metadata. Use their combined tags for classification.
+            var seen = Set<String>()
+            let source = files.filter { seen.insert($0.comicKey).inserted }.map { file in
+                var representative = file
+                representative.tags = input.tagsByComic[file.comicKey] ?? []
+                return representative
+            }
+            let arrangement = PDFShelfArrangement(favorites: favorites)
+            return PDFCategoryIndex(input: input, categories: arrangement.categories(for: source))
+        }
+        let index = await rebuild.value
+        guard !Task.isCancelled, arrangement.favorites == favorites else { return }
+        categoryIndex = index
+        if let url = categoryIndexURL, let data = try? JSONEncoder().encode(index) {
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: url, options: .atomic)
+        }
     }
 
     func updateArrangement(_ update: (inout PDFShelfArrangement) -> Void) throws {

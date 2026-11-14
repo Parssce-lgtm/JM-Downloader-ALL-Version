@@ -12,6 +12,8 @@ struct ContentView: View {
     private var settingsIconColor: Color { colorScheme == .dark ? .white : .black }
     @State private var settings = false
     @State private var logHistory = false
+    @State private var showPDFWorkspace = false
+    @State private var workspaceSettings = false
     @State private var authorPage: ComicAuthorPage?
     @State private var tab: LibraryTab = .favorites
     @State private var bottomInset: CGFloat = 0
@@ -32,7 +34,8 @@ struct ContentView: View {
                     ForEach(LibraryTab.allCases, id: \.self) { item in
                         Group {
                             if item == .preview {
-                                PDFLibraryView(store: store, usesThumbnails: navigation.configuration.preferences.thumbnailPreviewEnabled == true,
+                                PDFLibraryView(store: store, isActive: tab == .preview,
+                                               usesThumbnails: navigation.configuration.preferences.thumbnailPreviewEnabled == true,
                                                onAuthor: { authorPage = ComicAuthorPage(comic: $0) })
                             } else {
                                 LibraryModuleView(store: store, pageState: pageStates[item]!, tab: item, isActive: item == tab,
@@ -47,6 +50,18 @@ struct ContentView: View {
                     .accessibilityIdentifier("libraryPager")
             }.frame(maxWidth: layout.contentWidth).frame(maxWidth: .infinity)
                 .background(Color(uiColor: .systemGroupedBackground))
+                .overlay(alignment: .leading) {
+                    if tab == .preview {
+                        Color.clear.frame(width: 16)
+                            .contentShape(Rectangle())
+                            .accessibilityHidden(true)
+                            .gesture(DragGesture(minimumDistance: 20).onEnded { value in
+                                guard value.translation.width >= layout.width * 0.75,
+                                      abs(value.translation.height) < value.translation.width / 2 else { return }
+                                showPDFWorkspace = true
+                            })
+                    }
+                }
                 .overlay(alignment: .bottom) {
                     FloatingLibraryNotice(store: store, favorites: pageStates[.favorites]!, recommendations: pageStates[.recommendations]!, tab: tab, onLogs: { logHistory = true })
                         .padding(.horizontal, layout.noticeInset(bottomSafeArea: bottomInset))
@@ -65,17 +80,31 @@ struct ContentView: View {
                         .accessibilityIdentifier("scrollToTop")
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button { settings = true } label: {
-                        Image(systemName: "gearshape")
-                            .symbolRenderingMode(.monochrome)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(settingsIconColor)
-                    }
-                        .tint(settingsIconColor).accessibilityLabel("设置").accessibilityIdentifier("settings")
+                    settingsButton { settings = true }
                 }
             }
             .sheet(isPresented: $settings) { SettingsView(store: store) }
             .navigationDestination(isPresented: $logHistory) { LogHistoryView(store: store) }
+            .navigationDestination(isPresented: $showPDFWorkspace) {
+                Color(uiColor: .systemGroupedBackground)
+                    .ignoresSafeArea(edges: .bottom)
+                    .accessibilityLabel("开发中")
+                    .accessibilityAction(.escape) { showPDFWorkspace = false }
+                    .gesture(DragGesture(minimumDistance: 28).onEnded { value in
+                        guard value.translation.width < -80,
+                              abs(value.translation.height) < -value.translation.width / 2 else { return }
+                        showPDFWorkspace = false
+                    })
+                    .navigationTitle("")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .navigationBarBackButtonHidden()
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            settingsButton { workspaceSettings = true }
+                        }
+                    }
+                    .sheet(isPresented: $workspaceSettings) { SettingsView(store: store) }
+            }
             .navigationDestination(isPresented: Binding(get: { authorPage != nil }, set: { if !$0 { authorPage = nil } })) {
                 if let authorPage { ComicAuthorView(store: store, comic: authorPage.comic) }
             }
@@ -86,6 +115,17 @@ struct ContentView: View {
             } message: { Text(store.alert ?? "") }
         }.scrollDismissesKeyboard(.interactively)
             .background(WindowBottomInsetReader(inset: $bottomInset))
+    }
+    private func settingsButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "gearshape")
+                .symbolRenderingMode(.monochrome)
+                .fontWeight(.semibold)
+                .foregroundStyle(settingsIconColor)
+        }
+        .tint(settingsIconColor)
+        .accessibilityLabel("设置")
+        .accessibilityIdentifier("settings")
     }
     private func resetPages() {
         pageStates = Dictionary(uniqueKeysWithValues: LibraryTab.allCases.map { ($0, LibraryPageState()) })
@@ -245,6 +285,9 @@ private struct LibraryModuleView: View {
             if tab == .downloads { queuePane }
             else { libraryPane }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(CenteredDeletionConfirmation(isPresented: Binding(
+                get: { deleteAnchor != nil }, set: { if !$0 { deleteAnchor = nil; deleteIDs = [] } }
+            )) { deletionContent })
             .scrollDismissesKeyboard(.interactively)
             .accessibilityHidden(!isActive)
             .sheet(item: $previewComic) { CoverPreview(comic: $0, preferences: store.preferences) }
@@ -402,7 +445,6 @@ private struct LibraryModuleView: View {
                 } label: { Label("更多", systemImage: "ellipsis.circle") }
                     .menuOrder(.fixed)
                     .accessibilityIdentifier("libraryMore-" + tab.rawValue)
-                    .popover(isPresented: deletionBinding("more"), attachmentAnchor: .rect(.bounds), arrowEdge: .top) { deletionContent }
             }.equatable()
 
         }.libraryControlRow()
@@ -421,7 +463,7 @@ private struct LibraryModuleView: View {
             }.disabled(selected.isEmpty)
             Button("取消") { endSelection() }
         }.font(.caption.weight(.medium))
-            .popover(isPresented: deletionBinding("selection"), attachmentAnchor: .rect(.bounds), arrowEdge: downloadAnchor == nil ? .top : nil) { cardActionContent }
+            .popover(isPresented: downloadBinding("selection"), attachmentAnchor: .rect(.bounds), arrowEdge: nil) { cardActionContent }
     }
     private var emptyLibrary: some View {
         let state: LibraryStatusIcon.Status
@@ -483,7 +525,7 @@ private struct LibraryModuleView: View {
         }
             .opacity(tab == .recommendations && store.isPendingDislike(comic) ? 0.45 : 1)
             .accessibilityElement(children: .contain).accessibilityIdentifier("comicCard-" + comic.id)
-            .popover(isPresented: deletionBinding(anchor), attachmentAnchor: .rect(.bounds), arrowEdge: downloadAnchor == nil ? .top : nil) { cardActionContent }
+            .popover(isPresented: downloadBinding(anchor), attachmentAnchor: .rect(.bounds), arrowEdge: nil) { cardActionContent }
     }
     private func comicRow(_ comic: Comic, isDownloaded: Bool, isRunning: Bool) -> some View {
         HStack(spacing: 10) {
@@ -518,7 +560,7 @@ private struct LibraryModuleView: View {
                 else if location.x <= layout.cardWidth * 0.8 { previewComic = comic }
             }
             .contextMenu { comicMenu(comic, anchor: "library:" + DownloadCatalog.key(comic)) }
-            .popover(isPresented: deletionBinding("library:" + DownloadCatalog.key(comic)), attachmentAnchor: .rect(.bounds), arrowEdge: downloadAnchor == nil ? .top : nil) { cardActionContent }
+            .popover(isPresented: downloadBinding("library:" + DownloadCatalog.key(comic)), attachmentAnchor: .rect(.bounds), arrowEdge: nil) { cardActionContent }
     }
     private var queueControls: some View {
         VStack(spacing: 6) {
@@ -538,7 +580,6 @@ private struct LibraryModuleView: View {
                     } label: { Image(systemName: "ellipsis.circle") }
                     .menuOrder(.fixed)
                     .accessibilityLabel("任务操作")
-                    .popover(isPresented: deletionBinding("queue"), attachmentAnchor: .rect(.bounds), arrowEdge: downloadAnchor == nil ? .top : nil) { cardActionContent }
                 }.equatable()
             }.libraryControlRow()
             HStack {
@@ -603,7 +644,7 @@ private struct LibraryModuleView: View {
                 comicMenu(job.comic, anchor: "job:" + job.id.uuidString)
                 if let output = job.output { ShareLink(item: output) { Label("分享 PDF", systemImage: "square.and.arrow.up") } }
             }
-            .popover(isPresented: deletionBinding("job:" + job.id.uuidString), attachmentAnchor: .rect(.bounds), arrowEdge: downloadAnchor == nil ? .top : nil) { cardActionContent }
+            .popover(isPresented: downloadBinding("job:" + job.id.uuidString), attachmentAnchor: .rect(.bounds), arrowEdge: nil) { cardActionContent }
     }
     @ViewBuilder private func taskButton(_ job: DownloadJob) -> some View {
         if job.state == .completed {
@@ -639,10 +680,9 @@ private struct LibraryModuleView: View {
             }
         }
     }
-    private func deletionBinding(_ anchor: String) -> Binding<Bool> {
-        Binding(get: { deleteAnchor == anchor || downloadAnchor == anchor }, set: {
+    private func downloadBinding(_ anchor: String) -> Binding<Bool> {
+        Binding(get: { downloadAnchor == anchor }, set: {
             if !$0 {
-                if deleteAnchor == anchor { deleteAnchor = nil }
                 if downloadAnchor == anchor { downloadAnchor = nil; pendingDownloads = []; pendingResume = nil }
             }
         })
@@ -663,7 +703,7 @@ private struct LibraryModuleView: View {
                     else { store.enqueue(pendingDownloads, confirmedExcluded: true) }
                     downloadAnchor = nil; pendingDownloads = []; pendingResume = nil; endSelection()
             }
-        } else { deletionContent }
+        }
     }
     private var deletionContent: some View {
         ComicConfirmationPopover(
@@ -729,7 +769,55 @@ struct ComicConfirmationPopover: View {
         }
         .padding(destructive ? 14 : 20)
         .frame(width: destructive ? 184 : (singleLine ? 300 : 260))
-        .appCompactConfirmation()
+        .modifier(CompactConfirmationIfNeeded(destructive: destructive))
+    }
+}
+
+private struct CompactConfirmationIfNeeded: ViewModifier {
+    let destructive: Bool
+
+    func body(content: Content) -> some View {
+        if destructive { content }
+        else { content.appCompactConfirmation() }
+    }
+}
+
+struct CenteredDeletionConfirmation<Panel: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    @ViewBuilder let panel: () -> Panel
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityHidden(isPresented)
+            .overlay {
+                if isPresented {
+                    ZStack {
+                        Color.black.opacity(0.28)
+                            .ignoresSafeArea()
+                            .onTapGesture { isPresented = false }
+                            .accessibilityHidden(true)
+
+                        surface
+                            .accessibilityElement(children: .contain)
+                            .accessibilityAction(.escape) { isPresented = false }
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.16), value: isPresented)
+    }
+
+    @ViewBuilder private var surface: some View {
+        let shape = RoundedRectangle(cornerRadius: 28)
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) {
+            panel().glassEffect(.regular, in: shape)
+        } else {
+            panel().background(.regularMaterial, in: shape)
+        }
+        #else
+        panel().background(.regularMaterial, in: shape)
+        #endif
     }
 }
 
@@ -792,7 +880,7 @@ struct LibraryStatusIcon: View {
     }
 }
 
-private struct JobProgressBar: View {
+struct JobProgressBar: View {
     let value: Double
     let reversed: Bool
     let tint: Color

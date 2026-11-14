@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ComicAuthorView: View {
-    let store: AppStore
+    @ObservedObject var store: AppStore
     let comic: Comic?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.layoutDirection) private var layoutDirection
@@ -14,6 +14,7 @@ struct ComicAuthorView: View {
     @State private var failure: String?
     @State private var retry = 0
     @State private var onlineComic: Comic?
+    @State private var detailComic: Comic?
     @State private var excludedDownload: Comic?
     @State private var requestID = UUID()
 
@@ -21,6 +22,10 @@ struct ComicAuthorView: View {
         GeometryReader { geometry in
             let layout = AppLayout(width: geometry.size.width, height: geometry.size.height)
             let thumbnails = store.preferences.thumbnailPreviewEnabled == true
+            let owner = comic.flatMap { store.accountForComics(on: $0.source) }
+            let jobs = Dictionary(store.jobs.lazy.filter { $0.owner == owner }.map {
+                (DownloadCatalog.key($0.comic), $0)
+            }, uniquingKeysWith: { $0.state.sortPriority <= $1.state.sortPriority ? $0 : $1 })
             ScrollView {
                 LazyVStack(spacing: 9) {
                     if authors.count > 1 {
@@ -32,7 +37,7 @@ struct ComicAuthorView: View {
                     if works.isEmpty { status }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: thumbnails ? 3 : 1), spacing: 9) {
                         ForEach(works) { work in
-                            authorCard(work, thumbnails: thumbnails, width: layout.thumbnailCardWidth)
+                            authorCard(work, job: jobs[DownloadCatalog.key(work)], thumbnails: thumbnails, width: layout.thumbnailCardWidth)
                         }
                     }
                     if !works.isEmpty && hasMore && failure == nil {
@@ -78,6 +83,7 @@ struct ComicAuthorView: View {
             await loadWorks(by: selectedAuthor, replacing: true)
         }
         .sheet(item: $onlineComic) { OnlineComicReader(store: store, comic: $0) }
+        .sheet(item: $detailComic) { CoverPreview(comic: $0, preferences: store.preferences) }
         .alert("是否下载该漫画？", isPresented: Binding(
             get: { excludedDownload != nil }, set: { if !$0 { excludedDownload = nil } }
         ), presenting: excludedDownload) { work in
@@ -102,36 +108,68 @@ struct ComicAuthorView: View {
         }
     }
 
-    private func authorCard(_ work: Comic, thumbnails: Bool, width: CGFloat) -> some View {
-        Group {
-            if thumbnails {
-                ComicThumbnailFace(cardWidth: width) {
-                    CoverView(comic: work, preferences: store.preferences)
-                }
-            } else {
-                HStack(spacing: 10) {
-                    CoverView(comic: work, preferences: store.preferences)
-                        .frame(width: 48, height: 68)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(work.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                        Text(work.reference).font(.caption2).foregroundStyle(.secondary)
+    private func authorCard(_ work: Comic, job: DownloadJob?, thumbnails: Bool, width: CGFloat) -> some View {
+        ZStack(alignment: .topTrailing) {
+            Button { detailComic = work } label: {
+                if thumbnails {
+                    ComicThumbnailFace(cardWidth: width) {
+                        CoverView(comic: work, preferences: store.preferences)
                     }
-                    Spacer(minLength: 0)
+                } else {
+                    authorRow(work, job: job)
                 }
-                .padding(12)
-                .frame(minHeight: 92)
-                .modifier(ComicCardStyle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(work.title)
+            .contextMenu {
+                AppButton("详细信息", systemImage: "info.circle") { detailComic = work }
+                AppButton("下载", systemImage: "arrow.down") { download(work) }
+                    .disabled(job?.state.isRunning == true || store.isDownloaded(work) || store.scanningDownloads)
+                AppButton("在线预览", systemImage: "book") { onlineComic = work }
+            }
+
+            if thumbnails, let job, job.state != .deleted {
+                if job.state == .completed {
+                    Image(systemName: "checkmark").font(.caption.weight(.semibold))
+                        .foregroundStyle(.green).frame(width: 30, height: 30)
+                        .background(.regularMaterial, in: Circle()).padding(10)
+                        .accessibilityLabel("已完成")
+                } else {
+                    ThumbnailProgressButton(job: job, tint: store.preferences.accent) {
+                        if job.state.isRunning { store.engine.pause(job.id) }
+                        else { download(work) }
+                    }
+                    .padding(3)
+                }
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(work.title)
-        .contentShape(Rectangle())
-        .contextMenu {
-            AppButton("下载", systemImage: "arrow.down") { download(work) }
-                .disabled(store.isDownloaded(work) || store.scanningDownloads)
-            AppButton("在线预览", systemImage: "book") { onlineComic = work }
+    }
+
+    private func authorRow(_ work: Comic, job: DownloadJob?) -> some View {
+        HStack(spacing: 10) {
+            CoverView(comic: work, preferences: store.preferences)
+                .frame(width: 48, height: 68)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 5) {
+                Text(work.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                if let job, job.state != .deleted {
+                    JobProgressBar(value: job.displayProgress, reversed: job.state == .exporting,
+                                   tint: job.state == .completed ? .green : store.preferences.accent)
+                    HStack {
+                        Text(job.state.label).foregroundStyle(.secondary)
+                        Spacer()
+                        Text(job.progressLabel)
+                    }.font(.caption2).monospacedDigit()
+                } else {
+                    Text(work.reference).font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(12)
+        .frame(minHeight: 92)
+        .modifier(ComicCardStyle())
+        .contentShape(Rectangle())
     }
 
     private func download(_ work: Comic, confirmed: Bool = false) {
