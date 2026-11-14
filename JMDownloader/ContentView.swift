@@ -386,7 +386,7 @@ private struct LibraryModuleView: View {
                 } label: { Label("更多", systemImage: "ellipsis.circle") }
                     .menuOrder(.fixed)
                     .accessibilityIdentifier("libraryMore-" + tab.rawValue)
-                    .popover(isPresented: deletionBinding("more"), attachmentAnchor: .rect(.bounds)) { deletionContent }
+                    .popover(isPresented: deletionBinding("more"), attachmentAnchor: .rect(.bounds), arrowEdge: .top) { deletionContent }
             }.equatable()
 
         }.libraryControlRow()
@@ -405,7 +405,7 @@ private struct LibraryModuleView: View {
             }.disabled(selected.isEmpty)
             Button("取消") { endSelection() }
         }.font(.caption.weight(.medium))
-            .popover(isPresented: deletionBinding("selection"), attachmentAnchor: .rect(.bounds)) { cardActionContent }
+            .popover(isPresented: deletionBinding("selection"), attachmentAnchor: .rect(.bounds), arrowEdge: downloadAnchor == nil ? .top : nil) { cardActionContent }
     }
     private var emptyLibrary: some View {
         let state: LibraryStatusIcon.Status
@@ -467,7 +467,7 @@ private struct LibraryModuleView: View {
         }
             .opacity(tab == .recommendations && store.isPendingDislike(comic) ? 0.45 : 1)
             .accessibilityElement(children: .contain).accessibilityIdentifier("comicCard-" + comic.id)
-            .popover(isPresented: deletionBinding(anchor), attachmentAnchor: .rect(.bounds)) { cardActionContent }
+            .popover(isPresented: deletionBinding(anchor), attachmentAnchor: .rect(.bounds), arrowEdge: downloadAnchor == nil ? .top : nil) { cardActionContent }
     }
     private func comicRow(_ comic: Comic, isDownloaded: Bool, isRunning: Bool) -> some View {
         HStack(spacing: 10) {
@@ -502,7 +502,7 @@ private struct LibraryModuleView: View {
                 else if location.x <= layout.cardWidth * 0.8 { previewComic = comic }
             }
             .contextMenu { comicMenu(comic, anchor: "library:" + DownloadCatalog.key(comic)) }
-            .popover(isPresented: deletionBinding("library:" + DownloadCatalog.key(comic)), attachmentAnchor: .rect(.bounds)) { cardActionContent }
+            .popover(isPresented: deletionBinding("library:" + DownloadCatalog.key(comic)), attachmentAnchor: .rect(.bounds), arrowEdge: downloadAnchor == nil ? .top : nil) { cardActionContent }
     }
     private var queueControls: some View {
         VStack(spacing: 6) {
@@ -522,7 +522,7 @@ private struct LibraryModuleView: View {
                     } label: { Image(systemName: "ellipsis.circle") }
                     .menuOrder(.fixed)
                     .accessibilityLabel("任务操作")
-                    .popover(isPresented: deletionBinding("queue"), attachmentAnchor: .rect(.bounds)) { cardActionContent }
+                    .popover(isPresented: deletionBinding("queue"), attachmentAnchor: .rect(.bounds), arrowEdge: downloadAnchor == nil ? .top : nil) { cardActionContent }
                 }.equatable()
             }.libraryControlRow()
             HStack {
@@ -587,7 +587,7 @@ private struct LibraryModuleView: View {
                 comicMenu(job.comic, anchor: "job:" + job.id.uuidString)
                 if let output = job.output { ShareLink(item: output) { Label("分享 PDF", systemImage: "square.and.arrow.up") } }
             }
-            .popover(isPresented: deletionBinding("job:" + job.id.uuidString), attachmentAnchor: .rect(.bounds)) { cardActionContent }
+            .popover(isPresented: deletionBinding("job:" + job.id.uuidString), attachmentAnchor: .rect(.bounds), arrowEdge: downloadAnchor == nil ? .top : nil) { cardActionContent }
     }
     @ViewBuilder private func taskButton(_ job: DownloadJob) -> some View {
         if job.state == .completed {
@@ -649,7 +649,7 @@ private struct LibraryModuleView: View {
     }
     private var deletionContent: some View {
         ComicConfirmationPopover(
-            title: deleteIDs.count == 1 ? "删除任务及缓存？PDF 会保留。" : "删除 \(deleteIDs.count) 个任务及缓存？PDF 会保留。",
+            title: "删除任务及缓存？",
             message: "", tint: .red, identifier: "confirmDelete",
             destructive: true, singleLine: true) {
                 store.deleteJobs(comicIDs: deleteIDs); deleteAnchor = nil; endSelection()
@@ -693,7 +693,7 @@ struct ComicConfirmationPopover: View {
     let action: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: destructive ? 12 : 22) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(title)
                     .lineLimit(singleLine ? 1 : nil)
@@ -704,11 +704,14 @@ struct ComicConfirmationPopover: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(role: destructive ? .destructive : nil, action: action) {
                 Text("确认").font(.body.weight(.medium)).foregroundStyle(tint)
-                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .frame(maxWidth: .infinity, minHeight: destructive ? 44 : 50)
                     .background(Color.primary.opacity(0.10), in: Capsule())
                     .contentShape(Capsule())
             }.buttonStyle(.plain).accessibilityIdentifier(identifier)
-        }.padding(20).frame(width: singleLine ? 300 : 260).appCompactConfirmation()
+        }
+        .padding(destructive ? 14 : 20)
+        .frame(width: destructive ? 184 : (singleLine ? 300 : 260))
+        .appCompactConfirmation()
     }
 }
 

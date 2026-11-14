@@ -22,8 +22,8 @@ final class JMDownloaderUITests: XCTestCase {
         deletion.tap()
         let confirm = app.buttons["confirmDelete"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        XCTAssertGreaterThan(confirm.frame.width, 200)
-        attach(app, name: "43-wide-neutral-confirmation-dark")
+        XCTAssertLessThan(confirm.frame.width, 200)
+        attach(app, name: "43-compact-delete-confirmation-dark")
         app.buttons["scrollToTop"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(confirm.waitForDisappearance(timeout: 5))
         XCTAssertTrue(comic.exists)
@@ -158,8 +158,8 @@ final class JMDownloaderUITests: XCTestCase {
         XCTAssertTrue(delete.waitForExistence(timeout: 5)); delete.tap()
         XCTAssertTrue(app.buttons["confirmDelete"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons["confirmDelete"].label, "确认")
-        XCTAssertGreaterThan(app.buttons["confirmDelete"].frame.width, 200)
-        let deletePrompt = app.staticTexts["删除任务及缓存？PDF 会保留。"]
+        XCTAssertLessThan(app.buttons["confirmDelete"].frame.width, 200)
+        let deletePrompt = app.staticTexts["删除任务及缓存？"]
         XCTAssertTrue(deletePrompt.exists)
         XCTAssertLessThan(deletePrompt.frame.height, 30)
         XCTAssertFalse(app.buttons["取消"].exists)

@@ -358,8 +358,8 @@ struct PDFLibraryView: View {
                     Label("不喜欢并删除源文件", systemImage: "hand.thumbsdown")
                 }
             }
-            .popover(isPresented: Binding(get: { deletion?.file.id == file.id }, set: { if !$0 { deletion = nil } }), attachmentAnchor: .rect(.bounds)) {
-                ComicConfirmationPopover(title: deletion?.dislike == true ? "不喜欢并删除源 PDF？" : "删除源 PDF？", message: "", tint: .red,
+            .popover(isPresented: Binding(get: { deletion?.file.id == file.id }, set: { if !$0 { deletion = nil } }), attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+                ComicConfirmationPopover(title: deletion?.dislike == true ? "不喜欢并删除？" : "删除源PDF？", message: "", tint: .red,
                     identifier: "confirmDeletePDF", destructive: true, singleLine: true) {
                         guard let request = deletion else { return }
                         deletion = nil; delete(request)
