@@ -273,7 +273,7 @@ struct PDFLibraryView: View {
                         Menu {
                             AppButton("选择", systemImage: "checkmark.circle") {
                                 searchFocused = false
-                                withAnimation(selectionAnimation) { selecting = true }
+                                withAnimation(reduceMotion ? nil : .default) { selecting = true }
                             }
                             let categorized = library.arrangement.categorizes
                             AppButton("分类", systemImage: categorized ? "checkmark" : "circle") {
@@ -342,21 +342,6 @@ struct PDFLibraryView: View {
                 .ignoresSafeArea(.container, edges: .bottom)
             }
             .scrollDismissesKeyboard(.interactively)
-            .modifier(AnchoredDeletionConfirmation(bottomInset: bottomInset, isPresented: Binding(
-                get: { deletion != nil }, set: { if !$0 { deletion = nil } }
-            ), expandsFromBottomTrailing: deletion?.isBatch == true) {
-                if let request = deletion {
-                    ComicConfirmationPopover(
-                        title: request.isBatch ? "删除所选 PDF？" : "删除源PDF？",
-                        message: request.isBatch ? "将删除选中的源 PDF 文件。" : "", tint: .red,
-                        identifier: "confirmDeletePDF", destructive: true, singleLine: !request.isBatch,
-                        confirmationLabel: request.isBatch ? "删除 \(request.files.count) 个项目" : "确认"
-                    ) {
-                        withAnimation(.easeOut(duration: 0.16)) { deletion = nil }
-                        delete(request.files)
-                    }
-                }
-            })
             .task(id: isActive) { if isActive { await reload() } }
             .onChangeCompat(of: isActive) { _, active in if !active { finishSelection(); deletion = nil } }
             .sheet(isPresented: $showSortSettings) { PDFSortSettings(sort: $sort) }
@@ -488,22 +473,14 @@ struct PDFLibraryView: View {
         #if compiler(>=6.2)
         if #available(iOS 26, *), !AppAppearance.forceTraditional {
             GlassEffectContainer(spacing: 16) {
-                selectionControls(selected)
+                if selecting { selectionBar(selected) }
             }
         } else {
-            selectionControls(selected)
+            if selecting { selectionBar(selected).transition(.opacity) }
         }
         #else
-        selectionControls(selected)
+        if selecting { selectionBar(selected).transition(.opacity) }
         #endif
-    }
-
-    @ViewBuilder private func selectionControls(_ selected: [LocalPDF]) -> some View {
-        if selecting {
-            selectionBar(selected)
-                .transition(reduceMotion ? .opacity :
-                    .scale(scale: 0.7, anchor: .bottom).combined(with: .offset(y: 12)).combined(with: .opacity))
-        }
     }
 
     private func selectionBar(_ selected: [LocalPDF]) -> some View {
@@ -536,7 +513,9 @@ struct PDFLibraryView: View {
             .disabled(selected.isEmpty)
             .accessibilityLabel("删除所选 PDF")
             .accessibilityIdentifier("deleteSelectedPDFs")
-            .deletionConfirmationAnchor(deletion?.isBatch == true)
+            .popover(isPresented: deletionBinding(for: nil), attachmentAnchor: .rect(.bounds), arrowEdge: nil) {
+                deletionContent
+            }
         }
         .buttonStyle(.plain)
         .padding(.horizontal, layout.sideInset + 8)
@@ -562,14 +541,8 @@ struct PDFLibraryView: View {
     }
 
     private func finishSelection() {
-        withAnimation(selectionAnimation) {
-            selecting = false
-            selection.removeAll()
-        }
-    }
-
-    private var selectionAnimation: Animation {
-        reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.32, dampingFraction: 0.85)
+        withAnimation(reduceMotion ? nil : .default) { selecting = false }
+        selection.removeAll()
     }
 
     private func pdfRow(_ file: LocalPDF) -> some View {
@@ -612,7 +585,9 @@ struct PDFLibraryView: View {
             .contextMenu {
                 if !selecting { pdfCardMenu(file) }
             }
-            .deletionConfirmationAnchor(deletion?.isBatch == false && deletion?.files.first?.id == file.id)
+            .popover(isPresented: deletionBinding(for: file.id), attachmentAnchor: .rect(.bounds), arrowEdge: nil) {
+                deletionContent
+            }
     }
 
     private func selectionMark(_ selected: Bool) -> some View {
@@ -659,6 +634,34 @@ struct PDFLibraryView: View {
             Label("删除源文件", systemImage: "trash")
         }
     }
+    private func deletionBinding(for fileID: String?) -> Binding<Bool> {
+        Binding(get: {
+            isDeletionPresented(for: fileID)
+        }, set: { presented in
+            if !presented && isDeletionPresented(for: fileID) { deletion = nil }
+        })
+    }
+
+    private func isDeletionPresented(for fileID: String?) -> Bool {
+        guard let deletion else { return false }
+        if let fileID { return !deletion.isBatch && deletion.files.first?.id == fileID }
+        return deletion.isBatch
+    }
+
+    @ViewBuilder private var deletionContent: some View {
+        if let request = deletion {
+            ComicConfirmationPopover(
+                title: request.isBatch ? "删除所选 PDF？" : "删除源PDF？",
+                message: request.isBatch ? "将删除选中的源 PDF 文件。" : "", tint: .red,
+                identifier: "confirmDeletePDF", destructive: true, singleLine: !request.isBatch,
+                confirmationLabel: request.isBatch ? "删除 \(request.files.count) 个项目" : "确认"
+            ) {
+                deletion = nil
+                delete(request.files)
+            }
+        }
+    }
+
     private func toggleDislike(_ file: LocalPDF) {
         if library.isDisliked(file.id) {
             do { try library.restore(file.id) } catch { actionFailure = error.localizedDescription }
