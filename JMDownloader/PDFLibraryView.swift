@@ -8,15 +8,6 @@ struct DeveloperSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("预览", isOn: Binding(get: { store.preferences.previewEnabled == true }, set: { enabled in
-                    var preferences = store.preferences
-                    preferences.previewEnabled = enabled
-                    store.savePreferences(preferences)
-                })).settingsSwitchTint().accessibilityIdentifier("enablePDFPreview")
-                Text("开启后，顶部最左侧显示 PDF 预览。将 PDF 漫画放入“文件 → 我的 iPhone → JM downloader”的根目录，无需新建文件夹。")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            Section {
                 Toggle("在线预览", isOn: Binding(get: { store.preferences.onlinePreviewEnabled == true }, set: { enabled in
                     var preferences = store.preferences
                     preferences.onlinePreviewEnabled = enabled
@@ -130,12 +121,11 @@ private enum LocalPDFLoader {
 }
 
 private enum PDFLibrarySheet: Identifiable {
-    case reader(LocalPDF), details(LocalPDF), author(LocalPDF)
+    case reader(LocalPDF), details(LocalPDF)
     var id: String {
         switch self {
         case .reader(let file): "reader:" + file.id
         case .details(let file): "details:" + file.id
-        case .author(let file): "author:" + file.id
         }
     }
 }
@@ -149,6 +139,7 @@ struct PDFLibraryView: View {
     // Files and reader state change through explicit reloads, not download ticks.
     let store: AppStore
     let usesThumbnails: Bool
+    let onAuthor: (Comic?) -> Void
     @ObservedObject private var library: LocalPDFLibraryState
     @Environment(\.appLayout) private var layout
     @Environment(\.scenePhase) private var scenePhase
@@ -164,9 +155,10 @@ struct PDFLibraryView: View {
     @State private var busy = Set<String>()
     @State private var actionFailure: String?
     @FocusState private var searchFocused: Bool
-    init(store: AppStore, usesThumbnails: Bool) {
+    init(store: AppStore, usesThumbnails: Bool, onAuthor: @escaping (Comic?) -> Void) {
         self.store = store
         self.usesThumbnails = usesThumbnails
+        self.onAuthor = onAuthor
         library = store.pdfLibrary
     }
     private var visible: [LocalPDF] {
@@ -259,10 +251,6 @@ struct PDFLibraryView: View {
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button { sheet = nil } label: { Text("完成").foregroundStyle(.primary) }.tint(.primary) } }
                 }.presentationDragIndicator(.visible)
                 case .details(let file): PDFCoverDetails(file: file)
-                case .author(let file):
-                    ComicAuthorView(store: store, comic: file.platform.flatMap { platform in
-                        file.comicID.isEmpty ? nil : Comic(id: file.comicID, title: file.title, platform: platform)
-                    })
                 }
                 }.preferredColorScheme(store.preferences.colorScheme)
                     .tint(store.preferences.accent)
@@ -357,7 +345,11 @@ struct PDFLibraryView: View {
                     } label: { Label(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin") }
                 }
                 Button { sheet = .details(file) } label: { Label("详细信息", systemImage: "info.circle") }
-                Button { sheet = .author(file) } label: { Label("查看作者信息", systemImage: "person.crop.circle") }
+                AppButton("查看作者信息", systemImage: "person.crop.circle") {
+                    onAuthor(file.platform.flatMap { platform in
+                        file.comicID.isEmpty ? nil : Comic(id: file.comicID, title: file.title, platform: platform)
+                    })
+                }
                 Button { toggleDislike(file) } label: {
                     Label(library.isDisliked(file.id) ? "取消不喜欢" : "不喜欢该漫画",
                           systemImage: library.isDisliked(file.id) ? "arrow.uturn.backward" : "hand.thumbsdown")

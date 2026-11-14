@@ -12,27 +12,33 @@ struct ContentView: View {
     private var settingsIconColor: Color { colorScheme == .dark ? .white : .black }
     @State private var settings = false
     @State private var logHistory = false
+    @State private var authorPage: ComicAuthorPage?
     @State private var tab: LibraryTab = .favorites
     @State private var bottomInset: CGFloat = 0
     @State private var pageStates = Dictionary(uniqueKeysWithValues: LibraryTab.allCases.map { ($0, LibraryPageState()) })
-    private var visibleTabs: [LibraryTab] { LibraryTab.allCases.filter { $0 != .preview || store.preferences.previewEnabled == true } }
     var body: some View {
         NavigationStack {
             GeometryReader { geometry in
             let layout = AppLayout(width: geometry.size.width, height: geometry.size.height)
             VStack(spacing: 10) {
                 Picker("浏览类型", selection: $tab) {
-                    ForEach(visibleTabs, id: \.self) { Text($0.rawValue).tag($0) }
+                    ForEach(LibraryTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .accessibilityIdentifier("libraryTabs")
                     .padding(.horizontal, layout.sideInset)
                 TabView(selection: $tab) {
-                    ForEach(visibleTabs, id: \.self) { item in
+                    ForEach(LibraryTab.allCases, id: \.self) { item in
                         Group {
-                            if item == .preview { PDFLibraryView(store: store, usesThumbnails: navigation.configuration.preferences.thumbnailPreviewEnabled == true) }
-                            else { LibraryModuleView(store: store, pageState: pageStates[item]!, tab: item, isActive: item == tab, bottomInset: bottomInset, onSettings: { settings = true }) }
+                            if item == .preview {
+                                PDFLibraryView(store: store, usesThumbnails: navigation.configuration.preferences.thumbnailPreviewEnabled == true,
+                                               onAuthor: { authorPage = ComicAuthorPage(comic: $0) })
+                            } else {
+                                LibraryModuleView(store: store, pageState: pageStates[item]!, tab: item, isActive: item == tab,
+                                                  bottomInset: bottomInset, onSettings: { settings = true },
+                                                  onAuthor: { authorPage = ComicAuthorPage(comic: $0) })
+                            }
                         }.tint(store.preferences.accent).environment(\.appLayout, layout)
                             .tag(item).accessibilityHidden(item != tab)
                     }
@@ -70,9 +76,11 @@ struct ContentView: View {
             }
             .sheet(isPresented: $settings) { SettingsView(store: store) }
             .navigationDestination(isPresented: $logHistory) { LogHistoryView(store: store) }
+            .navigationDestination(isPresented: Binding(get: { authorPage != nil }, set: { if !$0 { authorPage = nil } })) {
+                if let authorPage { ComicAuthorView(store: store, comic: authorPage.comic) }
+            }
             .onChangeCompat(of: store.account) { _, _ in resetPages() }
             .onChangeCompat(of: store.platform) { _, _ in resetPages() }
-            .onChangeCompat(of: store.preferences.previewEnabled) { _, enabled in if enabled != true && tab == .preview { tab = .favorites } }
             .alert("提示", isPresented: Binding(get: { store.alert != nil && !settings }, set: { if !$0 && !settings { store.alert = nil } })) {
                 Button("好") { store.alert = nil }
             } message: { Text(store.alert ?? "") }
@@ -82,6 +90,10 @@ struct ContentView: View {
     private func resetPages() {
         pageStates = Dictionary(uniqueKeysWithValues: LibraryTab.allCases.map { ($0, LibraryPageState()) })
     }
+}
+
+private struct ComicAuthorPage {
+    let comic: Comic?
 }
 
 // GeometryReader's safe area includes the keyboard. Floating notices need the
@@ -134,6 +146,7 @@ private struct LibraryModuleView: View {
     let isActive: Bool
     let bottomInset: CGFloat
     let onSettings: () -> Void
+    let onAuthor: (Comic) -> Void
     private var folder: String {
         get { pageState.folder }
         nonmutating set { pageState.folder = newValue }
@@ -183,7 +196,6 @@ private struct LibraryModuleView: View {
         nonmutating set { pageState.deleteIDs = newValue }
     }
     @State private var previewComic: Comic?
-    @State private var authorComic: Comic?
     @State private var onlineComic: Comic?
     @State private var downloadAnchor: String?
     @State private var pendingDownloads: [Comic] = []
@@ -236,7 +248,6 @@ private struct LibraryModuleView: View {
             .scrollDismissesKeyboard(.interactively)
             .accessibilityHidden(!isActive)
             .sheet(item: $previewComic) { CoverPreview(comic: $0, preferences: store.preferences) }
-            .sheet(item: $authorComic) { ComicAuthorView(store: store, comic: $0) }
             .sheet(item: $onlineComic) { OnlineComicReader(store: store, comic: $0) }
             .onChangeCompat(of: isActive) { _, active in if !active { dismissTransientControls() } }
             .onChangeCompat(of: store.platform) { _, _ in resetPage() }
@@ -605,7 +616,7 @@ private struct LibraryModuleView: View {
     }
     @ViewBuilder private func comicMenu(_ comic: Comic, anchor: String) -> some View {
         AppButton("详细信息", systemImage: "info.circle") { previewComic = comic }
-        AppButton("查看作者信息", systemImage: "person.crop.circle") { authorComic = comic }
+        AppButton("查看作者信息", systemImage: "person.crop.circle") { onAuthor(comic) }
         if store.preferences.onlinePreviewEnabled == true && (tab == .favorites || tab == .recommendations) {
             AppButton("在线预览", systemImage: "book") { onlineComic = comic }
         }
@@ -722,7 +733,7 @@ struct ComicConfirmationPopover: View {
     }
 }
 
-private struct LibraryStatusMessage<Detail: View>: View {
+struct LibraryStatusMessage<Detail: View>: View {
     let state: LibraryStatusIcon.Status
     let title: String
     let identifier: String
@@ -741,7 +752,7 @@ private struct LibraryStatusMessage<Detail: View>: View {
     }
 }
 
-private struct LibraryStatusIcon: View {
+struct LibraryStatusIcon: View {
     enum Status { case queue, loading, searching, disconnected, failed, empty }
     let state: Status
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

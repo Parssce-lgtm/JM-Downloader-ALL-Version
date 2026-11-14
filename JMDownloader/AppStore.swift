@@ -153,6 +153,11 @@ final class AppStore: ObservableObject {
         libraries[owner ?? account]?.excluded.contains { $0.id == comic.id && $0.source == comic.source } == true
     }
     var connected: Bool { clients[account] != nil }
+    func accountForComics(on source: ComicPlatform) -> String? {
+        if ComicPlatform.ofAccount(account) == source, clients[account] != nil { return account }
+        if let owner = activeAccounts[source], clients[owner] != nil { return owner }
+        return clients.keys.sorted().first { ComicPlatform.ofAccount($0) == source }
+    }
     var visibleJobs: [DownloadJob] {
         jobs.filter { $0.comic.source == platform && (account.isEmpty || $0.owner == account) && (!preferences.hideCompleted || $0.state != .completed)
             && (!preferences.hideDeleted || $0.state != .deleted) }.sorted {
@@ -576,22 +581,23 @@ final class AppStore: ObservableObject {
         guard stamp == generation && requestID == recommendationID && recommending else { return }
         recommendations = visibleRecommendations(comics)
     }
-    func enqueue(_ comics: [Comic], automatic: Bool = false, userInitiated: Bool = true, confirmedExcluded: Bool = false) {
-        guard connected else { alert = "请先登录。"; return }
+    func enqueue(_ comics: [Comic], automatic: Bool = false, userInitiated: Bool = true, confirmedExcluded: Bool = false, forAccount owner: String? = nil) {
+        let owner = owner ?? account
+        guard clients[owner] != nil else { alert = "请先登录。"; return }
         guard !scanningDownloads else { if !automatic { log("正在扫描下载目录，请稍后再开始下载。") }; return }
         var added = 0
-        for comic in comics {
+        for comic in comics where comic.source == ComicPlatform.ofAccount(owner) {
             if isDownloaded(comic) { continue }
-            let excluded = isAutomaticExcluded(comic)
+            let excluded = isAutomaticExcluded(comic, owner: owner)
             if excluded && (automatic || !confirmedExcluded) { continue }
-            if let existing = jobs.first(where: { $0.owner == account && $0.comic.id == comic.id }) {
+            if let existing = jobs.first(where: { $0.owner == owner && $0.comic.id == comic.id }) {
                 if !automatic && [.failed, .paused, .deleted].contains(existing.state) {
                     if excluded { change(existing.id) { $0.exclusionApproved = true } }
                     engine.resume(existing.id, pumpAfter: false)
                 }
                 continue
             }
-            jobs.append(DownloadJob(owner: account, comic: comic, exclusionApproved: excluded ? true : nil)); added += 1
+            jobs.append(DownloadJob(owner: owner, comic: comic, exclusionApproved: excluded ? true : nil)); added += 1
         }
         persist(); if added > 0 { log("已加入 \(added) 个下载任务") }
         if userInitiated { background.beginUserWork() }

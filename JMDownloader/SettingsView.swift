@@ -31,7 +31,7 @@ struct SettingsView: View {
                         .accessibilityIdentifier("developerSettings")
                 }
                 Section("关于") {
-                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1.0.0"))")
+                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1.0.1"))")
                     LabeledContent("系统", value: AppAppearance.systemDescription)
                     NavigationLink("第三方许可") {
                         ScrollView {
@@ -90,13 +90,17 @@ struct CacheSettingsView: View {
                 Button(clearingOnline ? "正在清理…" : "清理在线预览漫画缓存") {
                     clearingOnline = true
                     Task {
-                        await OnlinePageLoader.shared.clearCache()
-                        onlineNotice = "已完成清理！"
+                        do {
+                            try await OnlinePageLoader.shared.clearCache()
+                            onlineNotice = "已完成清理！"
+                        } catch {
+                            onlineNotice = "未能清理在线预览缓存"
+                        }
                         clearingOnline = false
                     }
                 }.disabled(clearingOnline).accessibilityIdentifier("clearOnlinePreviewCache")
                 if !onlineNotice.isEmpty { Text(onlineNotice).font(.caption) }
-                Text("封面缓存用于书架。在线预览缓存用于临时保存读过的页面。")
+                Text("封面缓存用于书架。在线预览会缓存已读页面，重新打开时可直接读取。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("下载目录扫描") {

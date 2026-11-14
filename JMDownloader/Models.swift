@@ -195,7 +195,6 @@ struct Preferences: Codable, Equatable, Sendable {
     var selectedPlatform: ComicPlatform? = nil
     var appearance: String? = nil
     var themeColor: String? = nil
-    var previewEnabled: Bool? = nil
     var onlinePreviewEnabled: Bool? = nil
     var thumbnailPreviewEnabled: Bool? = nil
     var comicBrightness: Int? = nil

@@ -259,20 +259,6 @@ final class JMDownloaderUITests: XCTestCase {
         app.launch()
         let tabs = app.segmentedControls["libraryTabs"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 10))
-        app.buttons["settings"].tap()
-        let developer = app.buttons["developerSettings"]
-        for _ in 0..<4 where !developer.isHittable { app.swipeUp() }
-        XCTAssertTrue(developer.waitForExistence(timeout: 5))
-        developer.tap()
-        let preview = app.switches["enablePDFPreview"]
-        XCTAssertTrue(preview.waitForExistence(timeout: 5))
-        if preview.value as? String != "1" {
-            preview.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
-        }
-        XCTAssertTrue(NSPredicate(format: "value == %@", "1").evaluate(with: preview), "PDF preview switch did not turn on: \(preview.debugDescription)")
-        attach(app, name: "pdf-preview-setting-enabled")
-        app.navigationBars["开发者功能"].buttons.firstMatch.tap()
-        app.buttons["完成"].tap()
         XCTAssertTrue(tabs.buttons["PDF 预览"].waitForExistence(timeout: 5))
         tabs.buttons["下载任务"].tap()
         let notice = app.descendants(matching: .any)["sharedNoticeCapsule"].firstMatch
