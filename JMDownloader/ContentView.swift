@@ -36,6 +36,7 @@ struct ContentView: View {
                             if item == .preview {
                                 PDFLibraryView(store: store, isActive: tab == .preview,
                                                usesThumbnails: navigation.configuration.preferences.thumbnailPreviewEnabled == true,
+                                               bottomInset: bottomInset,
                                                onAuthor: { authorPage = ComicAuthorPage(comic: $0) })
                             } else {
                                 LibraryModuleView(store: store, pageState: pageStates[item]!, tab: item, isActive: item == tab,
@@ -285,7 +286,7 @@ private struct LibraryModuleView: View {
             if tab == .downloads { queuePane }
             else { libraryPane }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(CenteredDeletionConfirmation(isPresented: Binding(
+            .modifier(AnchoredDeletionConfirmation(bottomInset: bottomInset, isPresented: Binding(
                 get: { deleteAnchor != nil }, set: { if !$0 { deleteAnchor = nil; deleteIDs = [] } }
             )) { deletionContent })
             .scrollDismissesKeyboard(.interactively)
@@ -581,6 +582,7 @@ private struct LibraryModuleView: View {
                     .menuOrder(.fixed)
                     .accessibilityLabel("任务操作")
                 }.equatable()
+                    .deletionConfirmationAnchor(deleteAnchor == "queue")
             }.libraryControlRow()
             HStack {
                 Label("漫画下载状态", systemImage: "arrow.down.to.line.compact").font(.headline)
@@ -644,6 +646,7 @@ private struct LibraryModuleView: View {
                 comicMenu(job.comic, anchor: "job:" + job.id.uuidString)
                 if let output = job.output { ShareLink(item: output) { Label("分享 PDF", systemImage: "square.and.arrow.up") } }
             }
+            .deletionConfirmationAnchor(deleteAnchor == "job:" + job.id.uuidString)
             .popover(isPresented: downloadBinding("job:" + job.id.uuidString), attachmentAnchor: .rect(.bounds), arrowEdge: nil) { cardActionContent }
     }
     @ViewBuilder private func taskButton(_ job: DownloadJob) -> some View {
@@ -768,7 +771,8 @@ struct ComicConfirmationPopover: View {
             }.buttonStyle(.plain).accessibilityIdentifier(identifier)
         }
         .padding(destructive ? 14 : 20)
-        .frame(width: destructive ? 184 : (singleLine ? 300 : 260))
+        .frame(idealWidth: destructive ? 184 : nil, maxWidth: destructive ? 184 : nil)
+        .frame(width: destructive ? nil : (singleLine ? 300 : 260))
         .modifier(CompactConfirmationIfNeeded(destructive: destructive))
     }
 }
@@ -782,24 +786,42 @@ private struct CompactConfirmationIfNeeded: ViewModifier {
     }
 }
 
-struct CenteredDeletionConfirmation<Panel: View>: ViewModifier {
+private struct DeletionAnchorKey: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
+extension View {
+    func deletionConfirmationAnchor(_ active: Bool) -> some View {
+        anchorPreference(key: DeletionAnchorKey.self, value: .bounds) { active ? $0 : nil }
+    }
+}
+
+struct AnchoredDeletionConfirmation<Panel: View>: ViewModifier {
+    let bottomInset: CGFloat
     @Binding var isPresented: Bool
     @ViewBuilder let panel: () -> Panel
 
     func body(content: Content) -> some View {
         content
             .accessibilityHidden(isPresented)
-            .overlay {
+            .overlayPreferenceValue(DeletionAnchorKey.self) { anchor in
                 if isPresented {
-                    ZStack {
-                        Color.black.opacity(0.28)
-                            .ignoresSafeArea()
-                            .onTapGesture { isPresented = false }
-                            .accessibilityHidden(true)
+                    GeometryReader { geometry in
+                        ZStack {
+                            Color.black.opacity(0.28)
+                                .ignoresSafeArea()
+                                .onTapGesture { isPresented = false }
+                                .accessibilityHidden(true)
 
-                        surface
-                            .accessibilityElement(children: .contain)
-                            .accessibilityAction(.escape) { isPresented = false }
+                            DeletionPopoverLayout(anchor: anchor.map { geometry[$0] }, bottomInset: bottomInset) {
+                                surface
+                                    .accessibilityElement(children: .contain)
+                                    .accessibilityAction(.escape) { isPresented = false }
+                            }
+                        }
                     }
                     .transition(.opacity)
                 }
@@ -818,6 +840,39 @@ struct CenteredDeletionConfirmation<Panel: View>: ViewModifier {
         #else
         panel().background(.regularMaterial, in: shape)
         #endif
+    }
+}
+
+private struct DeletionPopoverLayout: Layout {
+    let anchor: CGRect?
+    let bottomInset: CGFloat
+    private let margin: CGFloat = 12
+    private let gap: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let panel = subviews.first else { return }
+        let ideal = panel.sizeThatFits(.unspecified)
+        let size = panel.sizeThatFits(ProposedViewSize(width: min(ideal.width, max(0, bounds.width - margin * 2)), height: nil))
+        let top = bounds.minY + margin
+        let bottom = bounds.maxY - max(margin, bottomInset + gap)
+        let x = anchor.map { bounds.minX + $0.midX } ?? bounds.midX
+        let left = min(max(x - size.width / 2, bounds.minX + margin), max(bounds.minX + margin, bounds.maxX - margin - size.width))
+        let centered = top + max(0, bottom - top - size.height) / 2
+        let y: CGFloat
+        if let anchor {
+            let below = bounds.minY + anchor.maxY + gap
+            let above = bounds.minY + anchor.minY - gap - size.height
+            if below >= top, below + size.height <= bottom { y = below }
+            else if above >= top, above + size.height <= bottom { y = above }
+            else { y = centered }
+        } else {
+            y = centered
+        }
+        panel.place(at: CGPoint(x: left + size.width / 2, y: y + size.height / 2), anchor: .center, proposal: ProposedViewSize(size))
     }
 }
 

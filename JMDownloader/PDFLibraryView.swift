@@ -141,6 +141,7 @@ struct PDFLibraryView: View {
     let isActive: Bool
     let usesThumbnails: Bool
     let onAuthor: (Comic?) -> Void
+    let bottomInset: CGFloat
     @ObservedObject private var library: LocalPDFLibraryState
     @Environment(\.appLayout) private var layout
     @Environment(\.scenePhase) private var scenePhase
@@ -163,10 +164,11 @@ struct PDFLibraryView: View {
         let favorites: Set<String>
         let ready: Bool
     }
-    init(store: AppStore, isActive: Bool, usesThumbnails: Bool, onAuthor: @escaping (Comic?) -> Void) {
+    init(store: AppStore, isActive: Bool, usesThumbnails: Bool, bottomInset: CGFloat, onAuthor: @escaping (Comic?) -> Void) {
         self.store = store
         self.isActive = isActive
         self.usesThumbnails = usesThumbnails
+        self.bottomInset = bottomInset
         self.onAuthor = onAuthor
         library = store.pdfLibrary
     }
@@ -250,7 +252,7 @@ struct PDFLibraryView: View {
                 .refreshable { await reload() }
                 .libraryScrollEdges()
         }.scrollDismissesKeyboard(.interactively)
-            .modifier(CenteredDeletionConfirmation(isPresented: Binding(
+            .modifier(AnchoredDeletionConfirmation(bottomInset: bottomInset, isPresented: Binding(
                 get: { deletion != nil }, set: { if !$0 { deletion = nil } }
             )) {
                 if let request = deletion {
@@ -391,6 +393,7 @@ struct PDFLibraryView: View {
                     Label("不喜欢并删除源文件", systemImage: "hand.thumbsdown")
                 }
             }
+            .deletionConfirmationAnchor(deletion?.file.id == file.id)
     }
     private func toggleDislike(_ file: LocalPDF) {
         if library.isDisliked(file.id) {
