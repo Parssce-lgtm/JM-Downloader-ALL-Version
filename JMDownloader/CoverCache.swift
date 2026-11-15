@@ -55,25 +55,12 @@ actor CoverCache {
                 let id = try Validation.numericID(comic.id)
                 url = URL(string: "https://\(host)/media/albums/\(id)_3x4.jpg")!
             }
-            let config = URLSessionConfiguration.ephemeral
-            try NetworkConfiguration.apply(preferences, to: config)
-            let session = URLSession(configuration: config)
-            defer { session.invalidateAndCancel() }
-            let urls = comic.source == .picacg ? MediaRequest.picaURLs(url) : [url]
-            for (index, candidate) in urls.enumerated() {
-                let request = MediaRequest.make(url: candidate, platform: comic.source, preferences: preferences)
-                let (data, response) = try await session.data(for: request)
-                try Task.checkCancellation()
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                if status != 200 {
-                    let error = ImageHTTPError(status: status)
-                    if index + 1 < urls.count && MediaRequest.canRetry(error) { continue }
-                    throw error
+            return try await MediaLoader.shared.load(url, platform: comic.source, preferences: preferences) { data in
+                guard CGImageSourceCreateWithData(data as CFData, nil) != nil else {
+                    throw URLError(.cannotDecodeContentData)
                 }
-                guard UIImage(data: data) != nil else { throw URLError(.cannotDecodeContentData) }
                 return data
             }
-            throw URLError(.cannotDecodeContentData)
         }
         requests[key] = task
         defer { if stamp == generation { requests[key] = nil } }

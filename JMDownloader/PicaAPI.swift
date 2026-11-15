@@ -5,23 +5,34 @@ actor PicaAPI: ComicAPI {
     static let apiKey = "C69BAF41DA5ABD1FFEDC6D2FEA56B"
     // Public protocol signing constant; this is not a user's credential.
     static let signingKey = #"~d}$Q7$eIni=V)9\RK/P.RM4;9[7|@/CA}b~OW!3?EV`:<>M7pddUBL5n|0/*Cn"#
-    private let host: String
+    private let hosts: [String]
+    private var routes: RouteHealth
+    private var tokenHost: String?
     private let tagCache: ComicTagCache
     private let session: URLSession
     private var token = ""
 
-    init(preferences: Preferences, savedSession: ServiceSession? = nil, tagCache: ComicTagCache = ComicTagCache(), configuration: URLSessionConfiguration? = nil) throws {
+    init(preferences: Preferences, savedSession: ServiceSession? = nil, tagCache: ComicTagCache = ComicTagCache(), configuration: URLSessionConfiguration? = nil, preferredHost: String? = nil) throws {
         self.tagCache = tagCache
-        host = try Validation.hosts(preferences.effectivePicaDomain)[0]
+        hosts = try Validation.hosts(preferences.effectivePicaDomain)
+        routes = RouteHealth(preferred: preferredHost ?? savedSession?.host)
         let config = configuration ?? URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
         try NetworkConfiguration.apply(preferences, to: config)
-        config.timeoutIntervalForResource = 30
-        session = URLSession(configuration: config)
-        if let savedSession, savedSession.platform == .picacg, savedSession.host == host { token = savedSession.token }
+        config.timeoutIntervalForRequest = 8
+        config.timeoutIntervalForResource = 16
+        session = URLSession(configuration: config, delegate: APIRedirectGuard(), delegateQueue: nil)
+        if let savedSession, savedSession.platform == .picacg, hosts.contains(savedSession.host) {
+            token = savedSession.token
+            tokenHost = savedSession.host
+        }
     }
     func savedSession() async -> ServiceSession? {
-        token.isEmpty ? nil : ServiceSession(platform: .picacg, host: host, token: token)
+        guard let tokenHost, !token.isEmpty else { return nil }
+        return ServiceSession(platform: .picacg, host: tokenHost, token: token)
     }
+    func preferredAPIHost() async -> String? { routes.preferred }
+
     nonisolated static func signature(route: String, method: String, time: String, nonce: String) -> String {
         let input = (route + time + nonce + method + apiKey).lowercased()
         return HMAC<SHA256>.authenticationCode(for: Data(input.utf8), using: SymmetricKey(data: Data(signingKey.utf8)))
@@ -47,12 +58,44 @@ actor PicaAPI: ComicAPI {
         return MediaRequest.picaURLs(url)[0]
     }
     private func request(_ route: String, method: String = "GET", body: [String: Any]? = nil) async throws -> [String: Any] {
-        try Task.checkCancellation()
+        let originalToken = token
+        let issuingHost = tokenHost
+        var lastError: Error = JMError.message("无法连接 PicACG API。")
+        for host in routes.ordered(hosts) {
+            try Task.checkCancellation()
+            do {
+                let result = try await request(route, method: method, body: body, host: host,
+                                               authorization: host == issuingHost ? originalToken : "")
+                if host != issuingHost && !originalToken.isEmpty { throw JMError.authenticationExpired }
+                routes.succeeded(host)
+                return result
+            } catch JMError.authenticationExpired {
+                if host != issuingHost && !originalToken.isEmpty { routes.succeeded(host) }
+                throw JMError.authenticationExpired
+            } catch let failure as RouteResponseError {
+                routes.failed(host)
+                lastError = failure.error
+            } catch let error as URLError {
+                if error.code == .cancelled || Task.isCancelled { throw CancellationError() }
+                routes.failed(host)
+                lastError = JMError.message("PicACG API \(host)：" + NetworkFailure.describe(error))
+            }
+        }
+        throw lastError
+    }
+
+    private struct RouteResponseError: Error {
+        let error: JMError
+    }
+
+    private func request(_ route: String, method: String, body: [String: Any]?, host: String,
+                         authorization: String) async throws -> [String: Any] {
         guard let url = URL(string: "https://\(host)/\(route)") else { throw JMError.message("PicACG API 地址无效。") }
         let time = String(Int(Date().timeIntervalSince1970))
         let nonce = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         var request = URLRequest(url: url)
         request.httpMethod = method
+        request.timeoutInterval = 8
         let headers = ["api-key": Self.apiKey, "accept": "application/vnd.picacomic.com.v1+json",
                        "app-channel": "3", "time": time, "nonce": nonce,
                        "signature": Self.signature(route: route, method: method, time: time, nonce: nonce),
@@ -60,28 +103,30 @@ actor PicaAPI: ComicAPI {
                        "app-platform": "android", "image-quality": "original", "User-Agent": "okhttp/3.8.1",
                        "Content-Type": "application/json; charset=UTF-8"]
         for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
-        if !token.isEmpty { request.setValue(token, forHTTPHeaderField: "authorization") }
+        if !authorization.isEmpty { request.setValue(authorization, forHTTPHeaderField: "authorization") }
         if let body { request.httpBody = try JSONSerialization.data(withJSONObject: body) }
-        let data: Data, response: URLResponse
-        do { (data, response) = try await session.data(for: request) }
-        catch let error as URLError {
-            if error.code == .cancelled { throw CancellationError() }
-            throw JMError.message("PicACG API \(host)：" + NetworkFailure.describe(error))
-        }
+        let (data, response) = try await session.data(for: request)
+        try Task.checkCancellation()
         guard let http = response as? HTTPURLResponse else { throw JMError.message("PicACG 响应无效。") }
         guard http.statusCode == 200 else {
             if http.statusCode == 401 { throw JMError.authenticationExpired }
             let problem = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             if http.statusCode == 429 || String(describing: problem?["error"] ?? "") == "1023"
                 || (problem?["message"] as? String ?? "").localizedCaseInsensitiveContains("too many requests") {
-                throw JMError.message("PicACG 暂时限制了当前线路的请求，请稍后再试；这不代表密码错误。")
+                throw RouteResponseError(error: .message("PicACG 暂时限制了线路的请求，请稍后再试。"))
+            }
+            if RouteHealth.retryableHTTP(http.statusCode) {
+                throw RouteResponseError(error: .message("PicACG 连接失败（HTTP \(http.statusCode)），请稍后重试或检查网络。"))
             }
             throw JMError.message([400, 401, 422].contains(http.statusCode)
                 ? "PicACG 登录或会话被拒绝，请核对账号密码并重新登录。"
                 : "PicACG 连接失败（HTTP \(http.statusCode)），请稍后重试或检查网络。")
         }
-        guard let envelope = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              envelope["code"] as? Int == 200, let result = envelope["data"] as? [String: Any] else {
+        guard let envelope = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            throw RouteResponseError(error: .message("PicACG 接口未返回有效 JSON。"))
+        }
+        if envelope["code"] as? Int == 401 { throw JMError.authenticationExpired }
+        guard envelope["code"] as? Int == 200, let result = envelope["data"] as? [String: Any] else {
             throw JMError.message("PicACG 接口数据无效。")
         }
         return result
@@ -90,6 +135,7 @@ actor PicaAPI: ComicAPI {
         let data = try await request("auth/sign-in", method: "POST", body: ["email": username, "password": password])
         guard let value = data["token"] as? String, !value.isEmpty else { throw JMError.message("PicACG 登录失败。") }
         token = value
+        tokenHost = routes.preferred
     }
     private func paginated(_ route: String, key: String) async throws -> [[String: Any]] {
         var page = 1, total = 1, rows: [[String: Any]] = [], seen = Set<String>()

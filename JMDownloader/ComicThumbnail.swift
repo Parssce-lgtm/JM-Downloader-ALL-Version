@@ -21,7 +21,6 @@ struct ComicThumbnailFace<Cover: View>: View {
 
 struct ThumbnailProgressButton: View {
     let job: DownloadJob
-    let tint: Color
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -34,14 +33,14 @@ struct ThumbnailProgressButton: View {
                 if progress > 0 {
                     Circle()
                         .trim(from: 0, to: progress)
-                        .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .stroke(Color.primary, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .scaleEffect(x: exporting ? -1 : 1)
                         .padding(1)
                 }
                 Image(systemName: job.state.isRunning ? "pause.fill" : "play.fill")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(tint)
+                    .foregroundStyle(.primary)
             }
             .frame(width: 30, height: 30)
             .background(.regularMaterial, in: Circle())

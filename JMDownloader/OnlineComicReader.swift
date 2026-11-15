@@ -21,7 +21,7 @@ struct OnlineComicReader: View {
                         Text(failure).multilineTextAlignment(.center)
                         Button("重试") { retry += 1 }
                     }.padding()
-                } else if pages.isEmpty { ProgressView("正在加载…") }
+                } else if pages.isEmpty { ProgressView("正在加载…").tint(.primary) }
                 else {
                     GeometryReader { geometry in
                         ScrollView {
@@ -116,7 +116,7 @@ private struct OnlinePageView: View {
                     if let image { Image(decorative: image, scale: 1).resizable().scaledToFit().comicImageBrightness() }
                     else if let failure {
                         VStack { Text(failure).font(.caption); Button("重试此页") { retry += 1 } }.padding()
-                    } else { ProgressView() }
+                    } else { ProgressView().tint(.primary) }
                 }
             }
             .task(id: ImageRequest(isVisible: isVisible, retry: retry)) {
@@ -145,14 +145,6 @@ actor OnlinePageLoader {
         cache.totalCostLimit = 32 * 1024 * 1024
         return cache
     }()
-    private let session: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.urlCache = nil
-        config.httpMaximumConnectionsPerHost = 3
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 60
-        return URLSession(configuration: config)
-    }()
     func clearCache() throws {
         generation = UUID()
         images.removeAllObjects()
@@ -179,37 +171,24 @@ actor OnlinePageLoader {
         if let cached = images.object(forKey: key) { return cached }
         let cacheFile = file(key as String)
         if let data = try? Data(contentsOf: cacheFile) {
-            if let image = try? decodedPreview(data, page: page) {
+            if let image = try? Self.decodedPreview(data, page: page) {
                 images.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
                 return image
             }
             try? FileManager.default.removeItem(at: cacheFile)
         }
-        let urls = platform == .picacg ? MediaRequest.picaURLs(page.url) : [page.url]
-        var lastError: Error = JMError.message("无法加载图片。")
-        for url in urls {
-            try Task.checkCancellation()
-            do {
-                let (data, response) = try await session.data(for: MediaRequest.make(url: url, platform: platform, preferences: preferences))
-                guard let response = response as? HTTPURLResponse else { throw JMError.message("图片响应无效。") }
-                guard (200..<300).contains(response.statusCode) else { throw ImageHTTPError(status: response.statusCode) }
-                try Task.checkCancellation()
-                let image = try decodedPreview(data, page: page)
-                if stamp == generation {
-                    save(data, at: cacheFile)
-                    images.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
-                }
-                return image
-            } catch {
-                if Task.isCancelled { throw CancellationError() }
-                lastError = error
-                if !MediaRequest.canRetry(error) { throw error }
-            }
+        let (data, image) = try await MediaLoader.shared.load(page.url, platform: platform, preferences: preferences) { data in
+            (data, try Self.decodedPreview(data, page: page))
         }
-        throw lastError
+        try Task.checkCancellation()
+        if stamp == generation {
+            save(data, at: cacheFile)
+            images.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
+        }
+        return image
     }
 
-    private func decodedPreview(_ data: Data, page: PageAsset) throws -> CGImage {
+    private static func decodedPreview(_ data: Data, page: PageAsset) throws -> CGImage {
         let image = try ImagePipeline.decoded(data, page: page)
         let ratio = min(1, 1200 / CGFloat(image.width), 6000 / CGFloat(image.height))
         guard ratio < 1 else { return image }

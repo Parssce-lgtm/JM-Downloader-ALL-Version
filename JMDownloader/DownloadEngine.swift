@@ -5,7 +5,8 @@ import UIKit
 final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
     static let identifier = "app.jmdownloader.background.images"
     weak var store: AppStore?
-    private var mediaAttempts: [String: Int] = [:]
+    private var failedMediaHosts: [String: Set<String>] = [:]
+    private var mediaHealth: [ComicPlatform: RouteHealth] = [:]
     private var session: URLSession!
     private var active: [String: URLSessionDownloadTask] = [:]
     private var direct: [String: Task<Void, Never>] = [:]
@@ -29,6 +30,8 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
         config.sessionSendsLaunchEvents = true
         config.isDiscretionary = false
         try? NetworkConfiguration.apply(store.preferences, to: config)
+        config.timeoutIntervalForRequest = 10
+        config.timeoutIntervalForResource = 45
         session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
         Task {
             for task in await session.allTasks {
@@ -114,8 +117,10 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
                     }
                     continue
                 }
-                let urls = job.comic.source == .picacg ? MediaRequest.picaURLs(page.url) : [page.url]
-                let url = urls[min(mediaAttempts[key] ?? 0, urls.count - 1)]
+                guard let url = mediaRoutes(page, platform: job.comic.source, preferences: store.preferences, key: key).first else {
+                    fail(job.id, URLError(.badURL))
+                    return
+                }
                 let request = MediaRequest.make(url: url, platform: job.comic.source, preferences: store.preferences)
                 if useDirectTransfer {
                     startDirect(request, key: key, id: job.id, index: index)
@@ -192,26 +197,28 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
             }
             do {
                 let config = self.directConfiguration ?? URLSessionConfiguration.ephemeral
-                config.timeoutIntervalForRequest = 60
                 try NetworkConfiguration.apply(store.preferences, to: config)
+                config.timeoutIntervalForRequest = 10
+                config.timeoutIntervalForResource = 45
                 let staged = try await DownloadStorage.receive(request, configuration: config, directory: DiskStore.cache(id))
                 defer { try? FileManager.default.removeItem(at: staged) }
                 try Task.checkCancellation()
                 guard self.directIDs[key] == generation,
                       store.jobs.first(where: { $0.id == id })?.state == .downloading else { return }
                 try DownloadStorage.commit(staged, to: DiskStore.raw(id, index))
+                self.recordMediaSuccess(key, id: id, host: request.url?.host)
                 store.change(id) { $0.finished.insert(index) }
             } catch is CancellationError { }
             catch {
                 guard self.directIDs[key] == generation else { return }
-                if !self.retryMedia(error, key: key, id: id, index: index) { self.fail(id, error) }
+                if !self.retryMedia(error, key: key, id: id, index: index, host: request.url?.host) { self.fail(id, error) }
             }
         }
     }
     func resume(_ id: UUID, pumpAfter: Bool = true) {
         if let store, let job = store.jobs.first(where: { $0.id == id }),
            store.isAutomaticExcluded(job.comic, owner: job.owner), job.exclusionApproved != true { return }
-        mediaAttempts = mediaAttempts.filter { !$0.key.hasPrefix(id.uuidString + ":") }
+        failedMediaHosts = failedMediaHosts.filter { !$0.key.hasPrefix(id.uuidString + ":") }
         let imageHost = try? Validation.hosts(store?.preferences.effectiveImageDomain ?? Preferences.defaultImageDomain).first
         store?.change(id) { job in
             job.finished = job.finished.filter { FileManager.default.fileExists(atPath: DiskStore.raw(id, $0).path) }
@@ -226,13 +233,28 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
         }
         if pumpAfter { pump() }
     }
-    private func retryMedia(_ error: Error, key: String, id: UUID, index: Int) -> Bool {
-        guard MediaRequest.canRetry(error), let job = store?.jobs.first(where: { $0.id == id }),
-              job.state == .downloading, job.comic.source == .picacg, job.pages.indices.contains(index) else { return false }
-        let next = (mediaAttempts[key] ?? 0) + 1
-        guard next < MediaRequest.picaURLs(job.pages[index].url).count else { return false }
-        mediaAttempts[key] = next
-        store?.change(id) { $0.message = "图片线路被拒绝，正在自动切换线路（\(next + 1)）" }
+    private func mediaRoutes(_ page: PageAsset, platform: ComicPlatform, preferences: Preferences, key: String) -> [URL] {
+        let urls = MediaRequest.urls(for: page.url, platform: platform, preferences: preferences)
+        let remaining = urls.filter { !(failedMediaHosts[key] ?? []).contains($0.host ?? "") }
+        let order = (mediaHealth[platform] ?? RouteHealth()).ordered(remaining.compactMap(\.host))
+        return order.compactMap { host in remaining.first { $0.host == host } }
+    }
+
+    private func recordMediaSuccess(_ key: String, id: UUID, host: String?) {
+        failedMediaHosts[key] = nil
+        if let host, let platform = store?.jobs.first(where: { $0.id == id })?.comic.source {
+            mediaHealth[platform, default: RouteHealth()].succeeded(host)
+        }
+    }
+
+    private func retryMedia(_ error: Error, key: String, id: UUID, index: Int, host: String?) -> Bool {
+        guard MediaRequest.canRetry(error), let host, let store,
+              let job = store.jobs.first(where: { $0.id == id }),
+              job.state == .downloading, job.pages.indices.contains(index) else { return false }
+        failedMediaHosts[key, default: []].insert(host)
+        if (error as? ImageHTTPError)?.status != 404 { mediaHealth[job.comic.source, default: RouteHealth()].failed(host) }
+        guard !mediaRoutes(job.pages[index], platform: job.comic.source, preferences: store.preferences, key: key).isEmpty else { return false }
+        store.change(id) { $0.message = "图片线路连接不畅，正在自动切换" }
         return true
     }
     private func fail(_ id: UUID, _ error: Error) {
@@ -312,6 +334,7 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
                 do {
                     try DownloadStorage.commit(staged, to: DiskStore.raw(id, index))
                     self.active[key] = nil
+                    self.recordMediaSuccess(key, id: id, host: downloadTask.originalRequest?.url?.host)
                     self.store?.change(id) { $0.finished.insert(index) }
                     self.pump()
                 } catch { self.fail(id, error) }
@@ -321,7 +344,7 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
                 guard self?.active[key]?.taskIdentifier == downloadTask.taskIdentifier else { return }
                 guard let self else { return }
                 self.active[key] = nil
-                if self.retryMedia(error, key: key, id: id, index: index) { self.pump() }
+                if self.retryMedia(error, key: key, id: id, index: index, host: downloadTask.originalRequest?.url?.host) { self.pump() }
                 else { self.fail(id, error) }
             }
         }
@@ -339,7 +362,7 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
                 }
                 self.useDirectTransfer = true
             } else if (error as NSError).code != NSURLErrorCancelled {
-                if !self.retryMedia(error, key: key, id: id, index: index) { self.fail(id, JMError.message("图片下载失败：" + AppStore.friendly(error))) }
+                if !self.retryMedia(error, key: key, id: id, index: index, host: task.originalRequest?.url?.host) { self.fail(id, JMError.message("图片下载失败：" + AppStore.friendly(error))) }
             }
             self.pump()
         }

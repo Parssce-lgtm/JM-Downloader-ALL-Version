@@ -23,25 +23,61 @@ enum NetworkConfiguration {
     }
 }
 
+struct RouteHealth {
+    private(set) var preferred: String?
+    private var failures: [String: Date] = [:]
+
+    init(preferred: String? = nil) { self.preferred = preferred }
+
+    func ordered(_ hosts: [String]) -> [String] {
+        let cutoff = Date().addingTimeInterval(-60)
+        let priority = hosts.filter { $0 == preferred } + hosts.filter { $0 != preferred }
+        return priority.filter { (failures[$0] ?? .distantPast) < cutoff }
+            + priority.filter { (failures[$0] ?? .distantPast) >= cutoff }
+    }
+
+    mutating func succeeded(_ host: String) {
+        preferred = host
+        failures[host] = nil
+    }
+
+    mutating func failed(_ host: String) { failures[host] = Date() }
+
+    static func retryableHTTP(_ status: Int) -> Bool {
+        [301, 302, 303, 307, 308, 403, 408, 421, 425, 429].contains(status) || (500...599).contains(status)
+    }
+}
+
+final class APIRedirectGuard: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        let sameEndpoint = request.url?.scheme == "https" && request.url?.host == response.url?.host
+            && (request.url?.port ?? 443) == (response.url?.port ?? 443)
+        completionHandler(sameEndpoint ? request : nil)
+    }
+}
+
 actor JMAPI: ComicAPI {
     private let tagCache: ComicTagCache
     private let session: URLSession
-    private var hosts: [String]
+    private let hosts: [String]
     private var pinned: String?
-    private var routeFailures: [String: Date] = [:]
+    private var routes: RouteHealth
     private var cookies: [String: String] = [:]
     private var version = "2.1.7"
     private let imageHost: String
 
-    init(preferences: Preferences, savedSession: ServiceSession? = nil, configuration: URLSessionConfiguration? = nil, tagCache: ComicTagCache = ComicTagCache()) throws {
+    init(preferences: Preferences, savedSession: ServiceSession? = nil, configuration: URLSessionConfiguration? = nil, tagCache: ComicTagCache = ComicTagCache(), preferredHost: String? = nil) throws {
         self.tagCache = tagCache
         hosts = try Validation.hosts(preferences.effectiveJMDomains)
         imageHost = try Validation.hosts(preferences.effectiveImageDomain)[0]
         let config = configuration ?? URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
         try NetworkConfiguration.apply(preferences, to: config)
-        config.timeoutIntervalForResource = 30
-        session = URLSession(configuration: config)
+        config.timeoutIntervalForRequest = 8
+        config.timeoutIntervalForResource = 16
+        session = URLSession(configuration: config, delegate: APIRedirectGuard(), delegateQueue: nil)
+        routes = RouteHealth(preferred: preferredHost ?? savedSession?.host)
         if let savedSession, savedSession.platform == .jmcomic, hosts.contains(savedSession.host) {
             pinned = savedSession.host; cookies = savedSession.cookies; version = savedSession.version
         }
@@ -51,6 +87,8 @@ actor JMAPI: ComicAPI {
         return ServiceSession(platform: .jmcomic, host: pinned, cookies: cookies, version: version)
     }
 
+    func preferredAPIHost() async -> String? { routes.preferred }
+
     private func text(_ value: Any?) -> String {
         if let string = value as? String { return string }
         if let number = value as? NSNumber { return number.stringValue }
@@ -59,10 +97,9 @@ actor JMAPI: ComicAPI {
     private func raw(_ path: String, query: [String: String] = [:], form: [String: String]? = nil) async throws -> (Data, String) {
         var lastError: Error = JMError.message("无法连接 API。")
         let requestCookies = cookies
-        let preferred = pinned
-        let routes = preferred.map { [$0] + hosts.filter { $0 != preferred } } ?? hosts
-        let healthy = routes.filter { (routeFailures[$0] ?? .distantPast) < Date().addingTimeInterval(-60) }
-        for host in (healthy.isEmpty ? routes : healthy) {
+        let cookieHost = pinned
+        let authenticated = !(requestCookies["AVS"] ?? "").isEmpty
+        for host in routes.ordered(hosts) {
             try Task.checkCancellation()
             do {
                 var components = URLComponents()
@@ -71,11 +108,11 @@ actor JMAPI: ComicAPI {
                 guard let url = components.url else { throw JMError.message("API 地址无效。") }
                 let ts = String(Int(Date().timeIntervalSince1970))
                 var request = URLRequest(url: url)
-                request.timeoutInterval = 12
+                request.timeoutInterval = 8
                 request.setValue(JMCrypto.md5(ts + (path == "/chapter_view_template" ? "18comicAPPContent" : JMCrypto.secret)), forHTTPHeaderField: "token")
                 request.setValue("\(ts),\(version)", forHTTPHeaderField: "tokenparam")
                 request.setValue("Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 Chrome/91.0.4472.114 Mobile Safari/537.36", forHTTPHeaderField: "User-Agent")
-                if host == preferred { request.setValue(requestCookies.map { "\($0.key)=\($0.value)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie") }
+                if host == cookieHost && !requestCookies.isEmpty { request.setValue(requestCookies.map { "\($0.key)=\($0.value)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie") }
                 if let form {
                     request.httpMethod = "POST"
                     request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
@@ -84,27 +121,37 @@ actor JMAPI: ComicAPI {
                     request.httpBody = Data((encoded.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B").utf8)
                 }
                 let (data, response) = try await session.data(for: request)
+                try Task.checkCancellation()
                 guard let http = response as? HTTPURLResponse else { throw JMError.message("API 响应无效。") }
-                if http.statusCode == 401 { throw JMError.authenticationExpired }
-                guard http.statusCode == 200 else { throw JMError.message("连接失败（HTTP \(http.statusCode)），请检查线路或稍后重试。") }
-                if host != preferred && !requestCookies.isEmpty {
-                    // A fallback backend must establish its own session, not inherit another host's cookie.
-                    pinned = host; cookies = [:]
+                if http.statusCode == 200, path != "/chapter_view_template",
+                   data.first(where: { ![9, 10, 13, 32].contains($0) }) != UInt8(ascii: "{") {
+                    routes.failed(host)
+                    lastError = JMError.message("API 未返回有效 JSON。")
+                    continue
+                }
+                if (http.statusCode == 200 || http.statusCode == 401), host != cookieHost, authenticated {
+                    routes.succeeded(host)
                     throw JMError.authenticationExpired
                 }
+                if http.statusCode == 401 { throw JMError.authenticationExpired }
+                guard http.statusCode == 200 else {
+                    let error = JMError.message("连接失败（HTTP \(http.statusCode)），请检查线路或稍后重试。")
+                    guard RouteHealth.retryableHTTP(http.statusCode) else { throw error }
+                    routes.failed(host)
+                    lastError = error
+                    continue
+                }
+                if pinned != host { cookies = [:] }
                 let headers = http.allHeaderFields.reduce(into: [String: String]()) { $0[String(describing: $1.key)] = String(describing: $1.value) }
                 for cookie in HTTPCookie.cookies(withResponseHeaderFields: headers, for: url) { cookies[cookie.name] = cookie.value }
                 // Prefer the healthy backend; transport failures still try the configured alternatives.
-                pinned = host; routeFailures[host] = nil
+                pinned = host; routes.succeeded(host)
                 return (data, ts)
-            } catch is CancellationError { throw CancellationError() }
-            catch JMError.authenticationExpired { throw JMError.authenticationExpired }
-            catch let error as URLError {
+            } catch let error as URLError {
                 if error.code == .cancelled { throw CancellationError() }
-                routeFailures[host] = Date()
+                routes.failed(host)
                 lastError = JMTransportError(host: host, underlying: error)
             }
-            catch { lastError = error }
         }
         throw lastError
     }

@@ -273,15 +273,26 @@ final class AppStore: ObservableObject {
             return true
         } catch { report(error); return false }
     }
+    private var sessionPasswords: [String: String] = [:]
+
     func renewSession(_ owner: String) async throws -> any ComicAPI {
         if let renewal = renewals[owner] { return try await renewal.value }
-        guard preferences.remember, let password = SecureStore.password(for: owner) else { throw JMError.authenticationExpired }
+        guard let current = clients[owner],
+              let password = sessionPasswords[owner] ?? (preferences.remember ? SecureStore.password(for: owner) : nil) else {
+            throw JMError.authenticationExpired
+        }
         let preferences = preferences, cache = tagCache(for: owner)
         let renewal = Task<any ComicAPI, Error> {
-            let api: any ComicAPI = try ComicPlatform.ofAccount(owner) == .jmcomic ? JMAPI(preferences: preferences, tagCache: cache) : PicaAPI(preferences: preferences, tagCache: cache)
+            let preferredHost = await current.preferredAPIHost()
+            let api: any ComicAPI
+            if ComicPlatform.ofAccount(owner) == .jmcomic {
+                api = try JMAPI(preferences: preferences, tagCache: cache, preferredHost: preferredHost)
+            } else {
+                api = try PicaAPI(preferences: preferences, tagCache: cache, preferredHost: preferredHost)
+            }
             try await api.login(username: ComicPlatform.username(owner), password: password)
             try Task.checkCancellation()
-            if let saved = await api.savedSession() { try SessionVault.save(saved, account: owner) }
+            if preferences.remember, let saved = await api.savedSession() { try SessionVault.save(saved, account: owner) }
             return api
         }
         renewals[owner] = renewal
@@ -372,6 +383,8 @@ final class AppStore: ObservableObject {
             favoriteFailure = nil; recommendationFailure = nil; searchFailure = nil
         favoriteFailureKind = nil; recommendationFailureKind = nil; searchFailureKind = nil
         favoriteLoad = .init(stage: "准备加载"); recommendationLoad = .init(stage: "准备加载"); searchLoad = .init(stage: "准备搜索")
+            if let previous = activeAccounts[target], previous != key { sessionPasswords[previous] = nil }
+            sessionPasswords[key] = password
             clients[key] = api; activeAccounts[target] = key; account = key
             recommendations = []; searchResults = []
             if libraries[key] == nil { libraries[key] = Library() }
@@ -410,6 +423,7 @@ final class AppStore: ObservableObject {
         refreshTask?.cancel(); recommendationTask?.cancel(); cancelAllSearches()
         for job in jobs where job.owner == account && [.queued, .preparing, .downloading, .exporting].contains(job.state) { engine.pause(job.id) }
         renewals[account]?.cancel(); renewals[account] = nil; SessionVault.remove(account)
+        sessionPasswords[account] = nil
         clients[account] = nil; activeAccounts[platform] = nil; account = ""; recommendations = []; searchResults = []
         refreshing = false; recommending = false; searching = false
         favoriteFailure = nil; recommendationFailure = nil; searchFailure = nil
@@ -649,8 +663,8 @@ final class AppStore: ObservableObject {
         do {
             var value = candidate
             value.domains = try Validation.hosts(candidate.effectiveJMDomains).joined(separator: ",")
-            value.imageDomain = try Validation.hosts(candidate.effectiveImageDomain)[0]
-            value.picaDomain = try Validation.hosts(candidate.effectivePicaDomain)[0]
+            value.imageDomain = try Validation.hosts(candidate.effectiveImageDomain).joined(separator: ",")
+            value.picaDomain = try Validation.hosts(candidate.effectivePicaDomain).joined(separator: ",")
             value.proxyHost = value.proxyHost.trimmingCharacters(in: .whitespacesAndNewlines)
             try NetworkConfiguration.apply(value, to: URLSessionConfiguration.ephemeral)
             let networkChanged = preferences.effectiveJMDomains != value.effectiveJMDomains

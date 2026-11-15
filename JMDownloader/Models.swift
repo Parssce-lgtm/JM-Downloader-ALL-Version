@@ -28,6 +28,7 @@ enum RecommendationSort: String, Codable, CaseIterable, Sendable {
 
 protocol ComicAPI: Sendable {
     func savedSession() async -> ServiceSession?
+    func preferredAPIHost() async -> String?
     func login(username: String, password: String) async throws
     func favorites() async throws -> [Comic]
     func favorites(progress: @escaping LibraryProgressHandler) async throws -> [Comic]
@@ -44,6 +45,7 @@ protocol ComicAPI: Sendable {
     func manifest(for comic: Comic) async throws -> [PageAsset]
 }
 extension ComicAPI {
+    func preferredAPIHost() async -> String? { nil }
     func authors(for comic: Comic) async throws -> [String] { [] }
     func works(by author: String, page: Int) async throws -> ComicSearchBatch {
         ComicSearchBatch(comics: [], hasMore: false)
@@ -170,10 +172,10 @@ struct DownloadJob: Codable, Identifiable, Sendable {
 
 struct Preferences: Codable, Equatable, Sendable {
     static let defaultJMDomains = "www.cdnhjk.net,www.cdngwc.cc,www.cdngwc.net,www.cdngwc.club"
-    static let defaultImageDomain = "cdn-msp.jmapiproxy1.cc"
-    static let defaultPicaDomain = "picaapi.picacomic.com"
+    static let defaultImageDomain = "cdn-msp.jmapiproxy1.cc,cdn-msp.jmapiproxy2.cc,cdn-msp2.jmapiproxy2.cc,cdn-msp3.jmapiproxy2.cc"
+    static let defaultPicaDomain = "picaapi.picacomic.com,picaapi.go2778.com"
     var domains = "www.cdnhjk.net,www.cdngwc.cc,www.cdngwc.net,www.cdngwc.club"
-    var imageDomain = "cdn-msp.jmapiproxy1.cc"
+    var imageDomain = Self.defaultImageDomain
     var proxyHost = ""
     var proxyPort = 7890
     var concurrency = 6
@@ -217,8 +219,14 @@ struct Preferences: Codable, Equatable, Sendable {
         return true
     }
     var effectiveJMDomains: String { domains.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.defaultJMDomains : domains }
-    var effectiveImageDomain: String { imageDomain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.defaultImageDomain : imageDomain }
-    var effectivePicaDomain: String { (picaDomain ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.defaultPicaDomain : picaDomain! }
+    var effectiveImageDomain: String {
+        let value = imageDomain.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty || value.lowercased() == "cdn-msp.jmapiproxy1.cc" ? Self.defaultImageDomain : value
+    }
+    var effectivePicaDomain: String {
+        let value = (picaDomain ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty || value.lowercased() == "picaapi.picacomic.com" ? Self.defaultPicaDomain : value
+    }
 }
 
 struct Library: Codable, Sendable {

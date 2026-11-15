@@ -298,7 +298,7 @@ struct PDFLibraryView: View {
             }
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    if !library.hasScannedFiles && failure == nil { ProgressView("正在读取 PDF…").padding(32) }
+                    if !library.hasScannedFiles && failure == nil { ProgressView("正在读取 PDF…").tint(.primary).padding(32) }
                     else if displayed.isEmpty && (!library.arrangement.categorizes || failure != nil) {
                         AppEmptyView(failure ?? (query.isEmpty ? "这里还没有 PDF" : "没有匹配的 PDF"), systemImage: "doc.richtext",
                             description: Text(query.isEmpty ? "将 PDF 放入软件文件根目录，无需新建文件夹。" : "标签搜索必须以 # 开头；无标签元数据的 PDF 可按漫画名或 JM 号搜索。"))
@@ -307,7 +307,7 @@ struct PDFLibraryView: View {
                         if let index = library.categoryIndex {
                             categoryList(index.categories(for: displayed))
                         } else if library.hasScannedFiles {
-                            ProgressView("正在整理分类…").padding(32)
+                            ProgressView("正在整理分类…").tint(.primary).padding(32)
                         }
                     } else {
                         let pinned = displayed.filter { library.arrangement.pinned.contains($0.id) }
@@ -830,7 +830,7 @@ private struct ContinuousPDFReader: View {
                 if let failure {
                     AppEmptyView(failure, systemImage: "doc.richtext")
                 } else if ratios.isEmpty {
-                    ProgressView("正在读取 PDF…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ProgressView("正在读取 PDF…").tint(.primary).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 0) {
@@ -874,7 +874,7 @@ private struct PDFPageImage: View {
         Group {
             if let image { Image(decorative: image, scale: 1).resizable().scaledToFit().comicImageBrightness() }
             else if let failure { Text(failure).font(.caption).foregroundStyle(.secondary).padding() }
-            else { ProgressView().frame(maxWidth: .infinity, minHeight: 64) }
+            else { ProgressView().tint(.primary).frame(maxWidth: .infinity, minHeight: 64) }
         }.task(id: url.path + ":\(index):\(width)") {
             do {
                 let rendered = try await LocalPDFLoader.image(url: url, page: index, width: width)

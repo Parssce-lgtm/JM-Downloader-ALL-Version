@@ -31,7 +31,7 @@ struct SettingsView: View {
                         .accessibilityIdentifier("developerSettings")
                 }
                 Section("关于") {
-                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1.1.3"))")
+                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1.1.4"))")
                     LabeledContent("系统", value: AppAppearance.systemDescription)
                     NavigationLink("第三方许可") {
                         ScrollView {
@@ -157,7 +157,7 @@ struct AccountSettingsView: View {
                     guard saveDraft() else { return }
                     let target = store.platform, name = username, secret = password
                     Task { await store.login(username: name, password: secret, platform: target); password = "" }
-                } label: { HStack { Text(store.signingIn ? "正在登录…" : "登录 \(store.platform.label)"); Spacer(); if store.signingIn { ProgressView() } } }
+                } label: { HStack { Text(store.signingIn ? "正在登录…" : "登录 \(store.platform.label)"); Spacer(); if store.signingIn { ProgressView().tint(.primary) } } }
                     .disabled(store.signingIn || username.isEmpty || password.isEmpty)
                 if store.connected {
                     Button(role: .destructive) { store.logout() } label: {
@@ -169,9 +169,9 @@ struct AccountSettingsView: View {
                 if store.platform == .jmcomic {
                 TextField("JM API（留空使用默认线路）", text: $draft.domains, axis: .vertical).lineLimit(2...4)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                TextField("图片域名", text: $draft.imageDomain).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                TextField("图片域名（多个用逗号分隔）", text: $draft.imageDomain, axis: .vertical).lineLimit(2...4).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                 } else {
-                    TextField("PicACG API（留空使用默认线路）", text: Binding(get: { draft.picaDomain ?? Preferences.defaultPicaDomain }, set: { draft.picaDomain = $0 }))
+                    TextField("PicACG API（留空使用默认线路）", text: Binding(get: { draft.picaDomain ?? Preferences.defaultPicaDomain }, set: { draft.picaDomain = $0 }), axis: .vertical).lineLimit(2...4)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                 }
                 TextField("HTTP 代理主机（留空使用系统网络）", text: $draft.proxyHost).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
@@ -202,7 +202,7 @@ struct AccountSettingsView: View {
                         } catch is CancellationError { } catch { errorFeedback += 1; store.report(error) }
                     }
                 } label: {
-                    HStack { Text(checkingConnection ? "正在检测…" : "检测 API 连接"); Spacer(); if checkingConnection { ProgressView() } }
+                    HStack { Text(checkingConnection ? "正在检测…" : "检测 API 连接"); Spacer(); if checkingConnection { ProgressView().tint(.primary) } }
                 }.disabled(checkingConnection).accessibilityIdentifier("checkNetwork")
                 Text("当前 API：" + (store.platform == .jmcomic ? draft.effectiveJMDomains : draft.effectivePicaDomain))
                     .font(.caption).foregroundStyle(Color.secondary).textSelection(.enabled)
@@ -212,7 +212,7 @@ struct AccountSettingsView: View {
             Section("下载与收藏") {
                 Stepper("图片并发：\(draft.concurrency)", value: $draft.concurrency, in: 1...12)
                 Button { store.refreshFavorites() } label: {
-                    HStack { Label("刷新收藏", systemImage: "arrow.clockwise"); Spacer(); if store.refreshing { ProgressView() } }
+                    HStack { Label("刷新收藏", systemImage: "arrow.clockwise"); Spacer(); if store.refreshing { ProgressView().tint(.primary) } }
                 }.disabled(store.refreshing || !store.connected)
                 Toggle("刷新收藏后自动下载", isOn: $draft.autoDownload).settingsSwitchTint()
                 NavigationLink {

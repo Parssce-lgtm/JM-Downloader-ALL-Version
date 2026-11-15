@@ -42,9 +42,24 @@ enum MediaRequest {
         }
         return result
     }
+    static func urls(for original: URL, platform: ComicPlatform, preferences: Preferences) -> [URL] {
+        if platform == .picacg { return picaURLs(original) }
+        guard var parts = URLComponents(url: original, resolvingAgainstBaseURL: false),
+              parts.scheme == "https", parts.user == nil, parts.password == nil,
+              parts.path.hasPrefix("/media/photos/") || parts.path.hasPrefix("/media/albums/"),
+              let configured = try? Validation.hosts(preferences.effectiveImageDomain),
+              let standard = try? Validation.hosts(Preferences.defaultImageDomain),
+              let host = parts.host, configured.contains(host) || standard.contains(host) else { return [original] }
+        return configured.compactMap { host in
+            parts.host = host
+            return parts.url
+        }
+    }
+
     static func make(url: URL, platform: ComicPlatform, preferences: Preferences) -> URLRequest {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpShouldHandleCookies = false
+        request.timeoutInterval = 10
         request.setValue("image/*,*/*;q=0.8", forHTTPHeaderField: "Accept")
         if platform == .picacg {
             request.setValue("okhttp/3.8.1", forHTTPHeaderField: "User-Agent")
@@ -59,6 +74,78 @@ enum MediaRequest {
             return [.timedOut, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .networkConnectionLost].contains(network.code)
         }
         guard let http = error as? ImageHTTPError else { return false }
-        return [403, 404, 408, 429, 500, 502, 503, 504].contains(http.status)
+        return [0, 404].contains(http.status) || RouteHealth.retryableHTTP(http.status)
+    }
+}
+
+actor MediaLoader {
+    static let shared = MediaLoader()
+
+    private struct Pool: Hashable {
+        let platform: ComicPlatform
+        let hosts: [String]
+        let proxy: String
+        let port: Int
+    }
+
+    private struct SessionOptions: Equatable {
+        let proxy: String
+        let port: Int
+        let concurrency: Int
+    }
+
+    private var health: [Pool: RouteHealth] = [:]
+    private let injectedSession: URLSession?
+    private var managedSession: (options: SessionOptions, session: URLSession)?
+
+    init(session: URLSession? = nil) { self.injectedSession = session }
+
+    private func session(for preferences: Preferences) throws -> URLSession {
+        if let injectedSession { return injectedSession }
+        let options = SessionOptions(proxy: preferences.proxyHost, port: preferences.proxyPort, concurrency: preferences.concurrency)
+        if let managedSession, managedSession.options == options { return managedSession.session }
+        let config = URLSessionConfiguration.ephemeral
+        try NetworkConfiguration.apply(preferences, to: config)
+        config.httpShouldSetCookies = false
+        config.timeoutIntervalForRequest = 10
+        config.timeoutIntervalForResource = 25
+        let session = URLSession(configuration: config)
+        managedSession?.session.finishTasksAndInvalidate()
+        managedSession = (options, session)
+        return session
+    }
+
+    func load<Value: Sendable>(_ url: URL, platform: ComicPlatform, preferences: Preferences,
+                               decode: @Sendable (Data) throws -> Value) async throws -> Value {
+        let urls = MediaRequest.urls(for: url, platform: platform, preferences: preferences)
+        let hosts = urls.compactMap(\.host)
+        guard !hosts.isEmpty else { throw URLError(.badURL) }
+        let pool = Pool(platform: platform, hosts: hosts.sorted(), proxy: preferences.proxyHost, port: preferences.proxyPort)
+        let session = try session(for: preferences)
+
+        var lastError: Error = URLError(.cannotLoadFromNetwork)
+        let order = (health[pool] ?? RouteHealth()).ordered(hosts)
+        for host in order {
+            try Task.checkCancellation()
+            guard let candidate = urls.first(where: { $0.host == host }) else { continue }
+            do {
+                let request = MediaRequest.make(url: candidate, platform: platform, preferences: preferences)
+                let (data, response) = try await session.data(for: request)
+                try Task.checkCancellation()
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard status == 200 else { throw ImageHTTPError(status: status) }
+                let value: Value
+                do { value = try decode(data) }
+                catch { lastError = error; continue }
+                health[pool, default: RouteHealth()].succeeded(host)
+                return value
+            } catch {
+                if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+                guard MediaRequest.canRetry(error) else { throw error }
+                if (error as? ImageHTTPError)?.status != 404 { health[pool, default: RouteHealth()].failed(host) }
+                lastError = error
+            }
+        }
+        throw lastError
     }
 }

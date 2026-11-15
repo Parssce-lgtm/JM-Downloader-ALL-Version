@@ -106,7 +106,7 @@ struct FolderPicker: UIViewControllerRepresentable {
                     name = "我的 iPhone / JM downloader"; bookmark = nil; notice = "已恢复默认目录"; feedback += 1
                 }
             }
-            if busy { ProgressView("正在确认目录…") }
+            if busy { ProgressView("正在确认目录…").tint(.primary) }
             if !notice.isEmpty { Text(notice).font(.caption).accessibilityIdentifier("directoryNotice") }
         }.navigationTitle("下载目录").navigationBarTitleDisplayMode(.inline)
             .appFeedback(.success, trigger: feedback)

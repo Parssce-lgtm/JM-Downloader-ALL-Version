@@ -135,7 +135,7 @@ struct ComicAuthorView: View {
                         .background(.regularMaterial, in: Circle()).padding(10)
                         .accessibilityLabel("已完成")
                 } else {
-                    ThumbnailProgressButton(job: job, tint: store.preferences.accent) {
+                    ThumbnailProgressButton(job: job) {
                         if job.state.isRunning { store.engine.pause(job.id) }
                         else { download(work) }
                     }
@@ -153,8 +153,7 @@ struct ComicAuthorView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(work.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                 if let job, job.state != .deleted {
-                    JobProgressBar(value: job.displayProgress, reversed: job.state == .exporting,
-                                   tint: job.state == .completed ? .green : store.preferences.accent)
+                    JobProgressBar(value: job.displayProgress, reversed: job.state == .exporting)
                     HStack {
                         Text(job.state.label).foregroundStyle(.secondary)
                         Spacer()

@@ -393,7 +393,7 @@ private struct LibraryModuleView: View {
                     if globalSearch && searchState.page > 0 && (searchState.hasMore || searchState.failure != nil) {
                         let next = searchState.page + 1
                         if searchState.searching {
-                            ProgressView().padding(.vertical, 8)
+                            ProgressView().tint(.primary).padding(.vertical, 8)
                         } else {
                             Button(searchState.failure == nil ? "加载更多" : "重试加载更多") {
                                 store.search(submittedQuery, page: next, scope: searchScope)
@@ -542,7 +542,7 @@ private struct LibraryModuleView: View {
             if mode != .none {
                 checkmark(comic.id).padding(12).allowsHitTesting(false)
             } else if let job, !isDownloaded, job.state.isRunning || job.state == .paused || job.state == .failed {
-                ThumbnailProgressButton(job: job, tint: store.preferences.accent) {
+                ThumbnailProgressButton(job: job) {
                     if job.state.isRunning { store.engine.pause(job.id) }
                     else { requestDownload([comic], anchor: anchor, resume: job.id) }
                 }.padding(3)
@@ -569,7 +569,7 @@ private struct LibraryModuleView: View {
                     Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(.green)
                         .accessibilityLabel("已下载 \(comic.title)").accessibilityIdentifier("downloaded-" + comic.id)
                 } else if isRunning {
-                    ProgressView().controlSize(.regular).frame(width: 28, height: 28)
+                    ProgressView().tint(.primary).controlSize(.regular).frame(width: 28, height: 28)
                         .accessibilityLabel("正在下载 " + comic.title).accessibilityIdentifier("downloading-" + comic.id)
                 } else {
                     Button { requestDownload([comic], anchor: "library:" + DownloadCatalog.key(comic)) } label: { Image(systemName: "arrow.down.circle.fill").font(.title2) }
@@ -652,7 +652,7 @@ private struct LibraryModuleView: View {
                     Spacer(minLength: 0)
                     if mode == .none { taskButton(job) }
                 }
-                JobProgressBar(value: job.displayProgress, reversed: job.state == .exporting, tint: job.state == .completed ? .green : store.preferences.accent)
+                JobProgressBar(value: job.displayProgress, reversed: job.state == .exporting)
                     .accessibilityIdentifier("jobProgress-" + job.comic.id)
                 HStack {
                     Text(job.state.label).foregroundStyle(job.state == .failed ? .red : .secondary).accessibilityIdentifier("jobState-" + job.comic.id)
@@ -887,12 +887,11 @@ struct LibraryStatusIcon: View {
 struct JobProgressBar: View {
     let value: Double
     let reversed: Bool
-    let tint: Color
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: reversed ? .trailing : .leading) {
                 Capsule().fill(Color.primary.opacity(0.1))
-                Capsule().fill(tint).frame(width: geometry.size.width * min(1, max(0, value)))
+                Capsule().fill(Color.primary).frame(width: geometry.size.width * min(1, max(0, value)))
             }
         }.frame(height: 4).animation(.linear(duration: 0.2), value: value)
             .accessibilityLabel(reversed ? "PDF 合成进度，从右向左" : "图片下载进度")
@@ -1040,7 +1039,7 @@ struct CoverPreview: View {
                     ZStack {
                         RoundedRectangle(cornerRadius: 18).fill(preferences.accent.opacity(0.12))
                         if let image { Image(uiImage: image).resizable().scaledToFit().comicImageBrightness().clipShape(RoundedRectangle(cornerRadius: 18)) }
-                        else { ProgressView().controlSize(.large) }
+                        else { ProgressView().tint(.primary).controlSize(.large) }
                     }.frame(maxWidth: .infinity).frame(height: AppLayout(width: geometry.size.width, height: geometry.size.height).previewHeight)
                     Text(comic.title).font(.title2.bold())
                     Text(comic.reference).font(.subheadline).foregroundStyle(.secondary)
@@ -1061,10 +1060,10 @@ struct CoverView: View {
     let preferences: Preferences
     @State private var image: UIImage?
     var body: some View {
-        LinearGradient(colors: [preferences.accent.opacity(0.2), preferences.accent.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        Color.clear
             .overlay {
                 if let image { Image(uiImage: image).resizable().scaledToFill().comicImageBrightness() }
-                else { Image(systemName: "book.closed.fill").foregroundStyle(preferences.accent.opacity(0.6)) }
+                else { Image(systemName: "book.closed").foregroundStyle(.secondary) }
             }
             .clipped().accessibilityHidden(true)
             .task(id: DownloadCatalog.key(comic)) {
