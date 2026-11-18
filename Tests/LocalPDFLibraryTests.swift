@@ -3,6 +3,30 @@ import XCTest
 
 @MainActor
 final class LocalPDFLibraryTests: XCTestCase {
+    func testPinAndCategoryFavoriteShareStateAndMigrateAcrossRelaunch() async throws {
+        let (root, documents, stateURL) = try sandbox()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = file(documents.appendingPathComponent("original.pdf"))
+        let duplicate = file(documents.appendingPathComponent("duplicate.pdf"))
+        let files = [first, duplicate]
+        let old = LocalPDFLibraryState(documents: documents, persistenceURL: stateURL)
+        try old.updateArrangement { $0.pinned.insert(first.id) }
+        let state = LocalPDFLibraryState(documents: documents, persistenceURL: stateURL)
+        state.updateFiles(files)
+        XCTAssertTrue(state.arrangement.pinned.isEmpty)
+        XCTAssertTrue(state.arrangement.isMarked(first)); XCTAssertTrue(state.arrangement.isMarked(duplicate))
+        await state.prepareCategories(for: files)
+        XCTAssertEqual(state.categoryIndex?.categories(for: files).first?.files.count, 1)
+        try state.updateArrangement { $0.setMarked(false, file: duplicate, files: files) }
+        XCTAssertFalse(state.arrangement.isMarked(first))
+        try state.updateArrangement { $0.categorizes = true; $0.setMarked(true, file: duplicate, files: files) }
+        let restored = LocalPDFLibraryState(documents: documents, persistenceURL: stateURL)
+        restored.updateFiles(files)
+        XCTAssertTrue(restored.arrangement.isMarked(first))
+        try restored.updateArrangement { $0.categorizes = false }
+        XCTAssertTrue(restored.arrangement.isMarked(first))
+        XCTAssertEqual(restored.arrangement.categories(for: files).first?.files.count, 1)
+    }
     private func file(_ url: URL) -> LocalPDF {
         LocalPDF(url: url, title: "本地漫画", comicID: "90001", platform: .jmcomic, tags: ["剧情"], pages: 1, bytes: 3, date: .distantPast)
     }

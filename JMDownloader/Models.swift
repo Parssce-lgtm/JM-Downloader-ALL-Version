@@ -43,8 +43,10 @@ protocol ComicAPI: Sendable {
     func recommendations(from favorites: [Comic], sort: RecommendationSort, preferredTags: [String], blacklist: [String]) async throws -> [Comic]
     func recommendations(from favorites: [Comic], sort: RecommendationSort, preferredTags: [String], blacklist: [String], progress: @escaping LibraryProgressHandler, results: @escaping LibraryResultsHandler) async throws -> [Comic]
     func manifest(for comic: Comic) async throws -> [PageAsset]
+    func downloadMetadata(for comic: Comic) async throws -> Comic
 }
 extension ComicAPI {
+    func downloadMetadata(for comic: Comic) async throws -> Comic { comic }
     func preferredAPIHost() async -> String? { nil }
     func authors(for comic: Comic) async throws -> [String] { [] }
     func works(by author: String, page: Int) async throws -> ComicSearchBatch {
@@ -101,6 +103,7 @@ struct Comic: Codable, Identifiable, Hashable, Sendable {
     var platform: ComicPlatform? = nil
     var coverURL: URL? = nil
     var tagsVerified: Bool? = nil
+    var needsDownloadMetadata: Bool? = nil
     var source: ComicPlatform { platform ?? .jmcomic }
     var reference: String { "\(source.label) \(id)" }
 }
@@ -198,7 +201,10 @@ struct Preferences: Codable, Equatable, Sendable {
     var appearance: String? = nil
     var themeColor: String? = nil
     var onlinePreviewEnabled: Bool? = nil
+    var downloadCodeEnabled: Bool? = nil
     var thumbnailPreviewEnabled: Bool? = nil
+    var favoritesCategorized: Bool? = nil
+    var recommendationsCategorized: Bool? = nil
     var comicBrightness: Int? = nil
 
     var comicBrightnessLevel: Int { min(3, max(1, comicBrightness ?? 3)) }
@@ -238,6 +244,8 @@ struct Library: Codable, Sendable {
     var dislikedComicKeys: Set<String>? = nil
     var cachedRecommendations: [Comic]? = nil
     var cachedRecommendationOrder: RecommendationSort? = nil
+    var favoritesLoadedAt: Date? = nil
+    var recommendationsLoadedAt: Date? = nil
 }
 
 struct AppSnapshot: Codable, Sendable {

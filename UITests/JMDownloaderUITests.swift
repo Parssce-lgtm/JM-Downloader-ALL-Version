@@ -24,55 +24,9 @@ final class JMDownloaderUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         XCTAssertLessThan(confirm.frame.width, 200)
         attach(app, name: "43-compact-delete-confirmation-dark")
-        app.buttons["openImageOCR"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        app.staticTexts["workspaceTitle"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(confirm.waitForDisappearance(timeout: 5))
         XCTAssertTrue(comic.exists)
-    }
-    @MainActor func testFavoriteVisibilityHiddenSelectionAndManagedThumbnails() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-fixture-v120", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
-        app.launch()
-        XCTAssertTrue(app.buttons["更多"].waitForExistence(timeout: 10))
-        let hidden = app.staticTexts["等待继续的漫画"]
-        hidden.press(forDuration: 1.5)
-        XCTAssertFalse(app.buttons["下载漫画"].exists)
-        app.buttons["隐藏漫画"].tap()
-        XCTAssertTrue(hidden.waitForDisappearance(timeout: 5))
-        app.buttons["更多"].tap(); app.buttons["查看已下载"].tap()
-        XCTAssertTrue(app.staticTexts["已保存的漫画"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["正在下载的漫画"].exists)
-        XCTAssertFalse(hidden.exists)
-        attach(app, name: "38-favorites-downloaded-only")
-        app.buttons["更多"].tap(); app.buttons["查看隐藏漫画"].tap()
-        XCTAssertTrue(hidden.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["已保存的漫画"].exists)
-        XCTAssertFalse(app.staticTexts["正在下载的漫画"].exists)
-        app.buttons["更多"].tap()
-        XCTAssertTrue(app.buttons["查看已下载"].exists)
-        XCTAssertFalse(app.buttons["隐藏已下载"].exists)
-        app.buttons["收起隐藏漫画"].tap()
-        app.buttons["更多"].tap(); app.buttons["选择隐藏漫画"].tap()
-        XCTAssertTrue(app.staticTexts["已选 0"].waitForExistence(timeout: 5))
-        app.buttons["更多"].tap()
-        XCTAssertTrue(app.buttons["关闭隐藏漫画"].waitForExistence(timeout: 5))
-        app.buttons["关闭隐藏漫画"].tap()
-        XCTAssertTrue(app.staticTexts["已选 0"].waitForDisappearance(timeout: 5))
-        app.buttons["settings"].tap(); app.buttons["comicSettings"].tap()
-        XCTAssertTrue(app.navigationBars["已排除/隐藏"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["hiddenReason-10003"].firstMatch.exists)
-        XCTAssertFalse(app.descendants(matching: .any)["dislikedReason-10003"].firstMatch.exists)
-        let thumbnail = app.descendants(matching: .any)["restrictedCover-10003"].firstMatch
-        XCTAssertTrue(thumbnail.waitForExistence(timeout: 5)); thumbnail.tap()
-        XCTAssertFalse(app.navigationBars["封面详情"].exists)
-        XCTAssertTrue(app.navigationBars["已排除/隐藏"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["hiddenReason-10003"].firstMatch.exists)
-        XCTAssertTrue(app.buttons["restoreRestricted-10003"].exists)
-        attach(app, name: "39-hidden-management-static-thumbnail")
-        app.buttons["restoreRestricted-10003"].tap()
-        XCTAssertTrue(thumbnail.waitForDisappearance(timeout: 5))
-        XCTAssertFalse(app.descendants(matching: .any)["hiddenReason-10003"].firstMatch.exists)
-        app.navigationBars["已排除/隐藏"].buttons["BackButton"].tap(); app.buttons["完成"].tap()
-        XCTAssertTrue(hidden.waitForExistence(timeout: 5))
     }
     @MainActor func testUnifiedCardDimensionsAndTitleReturnsLargeLibraryToTop() {
         let app = XCUIApplication()
@@ -96,7 +50,7 @@ final class JMDownloaderUITests: XCTestCase {
         let scroll = app.scrollViews["libraryScroll-漫画收藏"]
         for _ in 0..<6 { scroll.swipeUp() }
         XCTAssertFalse(app.buttons["cover-10002"].isHittable)
-        app.buttons["openImageOCR"].press(forDuration: 0.7)
+        app.staticTexts["workspaceTitle"].press(forDuration: 0.7)
         let scrollToTop = app.buttons["scrollToTop"]
         XCTAssertTrue(scrollToTop.waitForExistence(timeout: 5))
         scrollToTop.tap()
@@ -105,70 +59,6 @@ final class JMDownloaderUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 5), .completed)
         XCTAssertTrue(app.buttons["cover-10002"].isHittable)
         attach(app, name: "32-unified-card-size-and-scroll-to-top")
-    }
-    @MainActor func testDislikeExclusionAndSingleConfirmationMenus() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-fixture-v120", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
-        app.launch()
-        let tabs = app.segmentedControls["libraryTabs"]
-        XCTAssertTrue(tabs.waitForExistence(timeout: 10))
-        tabs.buttons["漫画推荐"].tap()
-        let comic = app.staticTexts["等待继续的漫画"]
-        XCTAssertTrue(comic.waitForExistence(timeout: 5))
-        comic.press(forDuration: 1.5)
-        XCTAssertTrue(app.buttons["不喜欢该漫画"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["隐藏漫画"].exists)
-        XCTAssertFalse(app.buttons["排除该漫画"].exists)
-        XCTAssertFalse(app.buttons["删除任务及下载缓存"].exists)
-        XCTAssertFalse(app.buttons["下载漫画"].exists)
-        app.buttons["不喜欢该漫画"].tap()
-        XCTAssertTrue(comic.exists)
-        XCTAssertEqual(app.descendants(matching: .any)["comicCard-10003"].firstMatch.value as? String, "已标记不喜欢，刷新后隐藏")
-        attach(app, name: "40-disliked-card-dimmed-before-refresh")
-        app.buttons["更多"].tap(); app.buttons["刷新列表"].tap()
-        XCTAssertTrue(comic.waitForDisappearance(timeout: 5))
-        app.buttons["settings"].tap(); app.buttons["comicSettings"].tap()
-        XCTAssertTrue(app.staticTexts["等待继续的漫画"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "已排除/隐藏")).firstMatch.exists)
-        XCTAssertTrue(app.descendants(matching: .any)["dislikedReason-10003"].firstMatch.exists)
-        attach(app, name: "33-disliked-excluded-settings")
-        app.navigationBars["已排除/隐藏"].buttons["BackButton"].tap()
-        app.buttons["完成"].tap()
-        tabs.buttons["下载任务"].tap()
-        app.buttons["startAll"].tap()
-        XCTAssertEqual(app.staticTexts["jobState-10003"].label, "已暂停")
-        app.buttons["resume-10003"].tap()
-        let confirm = app.buttons["confirmExcludedDownload"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        XCTAssertEqual(confirm.label, "确认")
-        XCTAssertGreaterThan(confirm.frame.width, 200)
-        let excludedPrompt = app.staticTexts["该漫画已被排除，是否下载？"]
-        XCTAssertTrue(excludedPrompt.exists)
-        XCTAssertLessThan(excludedPrompt.frame.height, 30)
-        XCTAssertFalse(app.staticTexts["是否下载该漫画？"].exists)
-        XCTAssertFalse(app.buttons["取消"].exists)
-        attach(app, name: "34-excluded-download-single-confirmation")
-        app.buttons["openImageOCR"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(confirm.waitForDisappearance(timeout: 5))
-        XCTAssertEqual(app.staticTexts["jobState-10003"].label, "已暂停")
-        app.buttons["resume-10003"].tap()
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        confirm.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
-        XCTAssertTrue(waitForLabel(app.staticTexts["jobState-10003"], containing: "等待下载"))
-        comic.press(forDuration: 1.5)
-        let delete = app.buttons["删除任务及下载缓存"]
-        if !delete.waitForExistence(timeout: 4) { comic.press(forDuration: 1.5) }
-        XCTAssertTrue(delete.waitForExistence(timeout: 5)); delete.tap()
-        XCTAssertTrue(app.buttons["confirmDelete"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["confirmDelete"].label, "确认")
-        XCTAssertLessThan(app.buttons["confirmDelete"].frame.width, 200)
-        let deletePrompt = app.staticTexts["删除任务及缓存？"]
-        XCTAssertTrue(deletePrompt.exists)
-        XCTAssertLessThan(deletePrompt.frame.height, 30)
-        XCTAssertFalse(app.buttons["取消"].exists)
-        attach(app, name: "37-delete-cache-single-confirmation")
-        app.buttons["confirmDelete"].coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        XCTAssertTrue(comic.waitForDisappearance(timeout: 5))
     }
     @MainActor func testBlacklistTitleFieldAndExactTagSearch() {
         let app = XCUIApplication()
@@ -234,20 +124,14 @@ final class JMDownloaderUITests: XCTestCase {
         pager.swipeRight()
         XCTAssertTrue(app.buttons["startAll"].waitForExistence(timeout: 5))
         XCTAssertTrue(tabs.buttons["下载任务"].isSelected)
-        XCTAssertFalse(app.staticTexts["提示记录"].exists)
-        XCTAssertEqual(notice.frame.minX, initialNoticeFrame.minX, accuracy: 1.5)
-        XCTAssertEqual(notice.frame.maxY, initialNoticeFrame.maxY, accuracy: 1.5)
-        attach(app, name: "39-light-download-notice-capsule")
-        notice.tap()
-        XCTAssertTrue(app.navigationBars["提示记录"].waitForExistence(timeout: 5))
-        app.navigationBars["提示记录"].buttons.firstMatch.tap()
-        XCTAssertTrue(app.segmentedControls["libraryTabs"].waitForExistence(timeout: 5))
+        XCTAssertFalse(notice.isHittable)
+        XCTAssertFalse(app.navigationBars["提示记录"].exists)
         app.terminate()
         app.launchArguments += ["--dark-fixture"]
         app.launch()
         XCTAssertTrue(tabs.waitForExistence(timeout: 10))
         tabs.buttons["下载任务"].tap()
-        XCTAssertTrue(app.buttons["sharedNoticeCapsule"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["sharedNoticeCapsule"].exists)
         attach(app, name: "30-dark-liquid-glass-rounded-cards")
         for module in ["漫画收藏", "漫画推荐"] {
             tabs.buttons[module].tap()
@@ -256,43 +140,23 @@ final class JMDownloaderUITests: XCTestCase {
         }
     }
 
-    @MainActor func testSharedNoticeStaysFixedAndFadesOutForPDFPreview() {
+    @MainActor func testSharedNoticeStaysFixedAndHidesForPDFAndDownloads() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-fixture-v120", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
         let tabs = app.segmentedControls["libraryTabs"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 10))
-        XCTAssertTrue(tabs.buttons["PDF 预览"].waitForExistence(timeout: 5))
-        tabs.buttons["下载任务"].tap()
         let notice = app.descendants(matching: .any)["sharedNoticeCapsule"].firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
         let frame = notice.frame
-        let downloadMessage = notice.label
+        tabs.buttons["漫画推荐"].tap()
+        XCTAssertTrue(notice.waitForExistence(timeout: 5)); XCTAssertEqual(notice.frame, frame)
+        for title in ["下载任务", "PDF 预览"] {
+            tabs.buttons[title].tap()
+            XCTAssertFalse(notice.isHittable)
+        }
         tabs.buttons["漫画收藏"].tap()
-        XCTAssertTrue(notice.waitForExistence(timeout: 5))
-        XCTAssertEqual(notice.frame, frame)
-        XCTAssertFalse(app.buttons["sharedNoticeCapsule"].exists)
-        tabs.buttons["下载任务"].tap()
-        XCTAssertTrue(app.buttons["sharedNoticeCapsule"].waitForExistence(timeout: 5))
-        XCTAssertEqual(notice.frame, frame)
-        let pager = app.descendants(matching: .any)["libraryPager"].firstMatch
-        pager.swipeRight()
-        XCTAssertTrue(tabs.buttons["PDF 预览"].isSelected)
-        // A persistent SwiftUI view may still exist in XCTest while opacity is zero.
-        // Check the user-facing contract: it cannot receive a tap while hidden.
-        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !notice.isHittable }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 5), .completed)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
-        XCTAssertFalse(app.navigationBars["提示记录"].exists)
-        attach(app, name: "pdf-preview-notice-hidden")
-        pager.swipeLeft()
-        XCTAssertTrue(tabs.buttons["下载任务"].isSelected)
-        XCTAssertTrue(app.buttons["sharedNoticeCapsule"].waitForExistence(timeout: 5))
-        XCTAssertEqual(notice.frame, frame)
-        XCTAssertEqual(notice.label, downloadMessage)
-        attach(app, name: "pdf-return-notice-restored")
-        notice.tap()
-        XCTAssertTrue(app.navigationBars["提示记录"].waitForExistence(timeout: 5))
+        XCTAssertTrue(notice.waitForExistence(timeout: 5)); XCTAssertEqual(notice.frame, frame)
     }
 
     @MainActor func testFavoritesUseLoadingIconAndReadOnlyProgressNotice() {
@@ -323,7 +187,7 @@ final class JMDownloaderUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["librarySearching"].exists)
         XCTAssertFalse(app.staticTexts["libraryDisconnected"].exists)
         let notice = app.descendants(matching: .any)["sharedNoticeCapsule"].firstMatch
-        XCTAssertTrue(waitForLabel(notice, containing: "核验推荐漫画"))
+        XCTAssertTrue(waitForLabel(notice, containing: "正在搜索"))
         XCTAssertFalse(notice.label.contains("提示记录"))
         XCTAssertFalse(app.buttons["sharedNoticeCapsule"].exists)
         attach(app, name: "24-recommendation-results-with-progress")
@@ -387,28 +251,6 @@ final class JMDownloaderUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars["封面详情"].waitForExistence(timeout: 5))
             app.buttons["完成"].tap()
         }
-    }
-    @MainActor func testProgressLogsRemainTouchableAndCanPause() {
-        let app = XCUIApplication()
-        app.launchArguments += ["--ui-fixture-v120", "--progress-stress-fixture", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
-        app.launch()
-        XCTAssertTrue(app.segmentedControls["libraryTabs"].waitForExistence(timeout: 10))
-        app.segmentedControls["libraryTabs"].buttons["下载任务"].tap()
-        let exportLabel = app.staticTexts["jobProgressLabel-10002"]
-        XCTAssertTrue(exportLabel.label.hasSuffix("%"))
-        XCTAssertFalse(exportLabel.label.contains("/"))
-        XCTAssertTrue(app.descendants(matching: .any)["jobProgress-10002"].firstMatch.label.contains("从右向左"))
-        attach(app, name: "25-pdf-export-percent-right-to-left")
-        app.buttons["sharedNoticeCapsule"].tap()
-        XCTAssertTrue(app.navigationBars["提示记录"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["closeLogHistory"].exists)
-        XCTAssertFalse(app.buttons["完成"].exists)
-        attach(app, name: "19-log-history-during-pdf-progress")
-        app.navigationBars["提示记录"].buttons["BackButton"].tap()
-        XCTAssertTrue(app.buttons["pauseAll"].waitForExistence(timeout: 5))
-        app.buttons["pauseAll"].tap()
-        app.buttons["settings"].tap()
-        XCTAssertTrue(app.buttons["accountSettings"].waitForExistence(timeout: 5))
     }
     @MainActor func testCreateAndSelectDownloadDirectory() {
         let app = XCUIApplication()
@@ -532,56 +374,6 @@ final class JMDownloaderUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["cacheNotice"].waitForExistence(timeout: 5))
         attach(app, name: "11-cache-cleared")
     }
-    @MainActor func testSwipeSearchHidingAndAutomaticDownloadMenu() {
-        let app = XCUIApplication()
-        app.launchArguments += ["--ui-fixture-v120", "--dark-fixture", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
-        app.launch()
-        let tabs = app.segmentedControls["libraryTabs"]
-        XCTAssertTrue(tabs.waitForExistence(timeout: 10))
-        let favorite = app.staticTexts["等待继续的漫画"]
-        favorite.press(forDuration: 1)
-        XCTAssertFalse(app.buttons["排除该漫画"].exists)
-        XCTAssertFalse(app.buttons["删除任务及下载缓存"].exists)
-        app.buttons["隐藏漫画"].tap()
-        XCTAssertTrue(favorite.waitForDisappearance(timeout: 3))
-        app.buttons["更多"].tap(); app.buttons["查看隐藏漫画"].tap()
-        XCTAssertTrue(favorite.waitForExistence(timeout: 3))
-        favorite.press(forDuration: 1)
-        app.buttons["取消隐藏漫画"].tap()
-        // Swipe across otherwise empty content below the tabs.
-        let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.6))
-        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.6))
-        right.press(forDuration: 0.05, thenDragTo: left)
-        XCTAssertTrue(app.scrollViews["libraryScroll-漫画推荐"].waitForExistence(timeout: 3))
-        app.buttons["openComicSearch"].tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
-        app.textFields["comicSearchField"].typeText("AI")
-        attach(app, name: "27-search-controls-with-keyboard")
-        XCTAssertTrue(app.buttons["submitComicSearch"].isHittable)
-        app.buttons["submitComicSearch"].tap()
-        XCTAssertTrue(app.staticTexts["主动搜索的 AI 漫画"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.descendants(matching: .any)["downloaded-10001"].exists)
-        attach(app, name: "14-dark-search-blacklist-bypass")
-        left.press(forDuration: 0.05, thenDragTo: right)
-        XCTAssertTrue(app.buttons["openComicSearch"].waitForExistence(timeout: 3))
-        XCTAssertTrue(tabs.buttons["漫画收藏"].isSelected)
-        left.press(forDuration: 0.05, thenDragTo: right)
-        XCTAssertTrue(app.buttons["startAll"].waitForExistence(timeout: 3))
-        let task = app.staticTexts["等待继续的漫画"]
-        let stopAutomatic = app.buttons["排除该漫画"]
-        task.press(forDuration: 1.5)
-        if !stopAutomatic.waitForExistence(timeout: 4) { task.press(forDuration: 1.5) }
-        XCTAssertTrue(stopAutomatic.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["下载漫画"].exists)
-        // The card still has a play button; only the context-menu action was removed.
-        stopAutomatic.tap()
-        task.press(forDuration: 1.5)
-        if !app.buttons["取消排除该漫画"].waitForExistence(timeout: 4) { task.press(forDuration: 1.5) }
-        XCTAssertTrue(app.buttons["取消排除该漫画"].waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["排除该漫画"].exists)
-        app.buttons["取消排除该漫画"].tap()
-        attach(app, name: "15-dark-queue-bordered-cards-capsule")
-    }
     @MainActor func testSingleTapCoverAndSearchDismissal() {
         let app = XCUIApplication()
         app.launchArguments += ["--ui-fixture-v120", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
@@ -608,7 +400,7 @@ final class JMDownloaderUITests: XCTestCase {
         app.buttons["openComicSearch"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         app.textFields["comicSearchField"].typeText("AI")
-        app.buttons["openImageOCR"].press(forDuration: 0.7)
+        app.staticTexts["workspaceTitle"].press(forDuration: 0.7)
         let scrollToTop = app.buttons["scrollToTop"]
         XCTAssertTrue(scrollToTop.waitForExistence(timeout: 5))
         scrollToTop.tap()

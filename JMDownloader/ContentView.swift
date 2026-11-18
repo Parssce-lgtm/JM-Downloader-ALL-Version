@@ -9,38 +9,17 @@ struct ContentView: View {
     let store: AppStore
     @ObservedObject var navigation: AppNavigationState
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var settingsIconColor: Color { colorScheme == .dark ? .white : .black }
     @State private var settings = false
-    @State private var logHistory = false
-    @State private var showImageOCR = false
     @State private var authorPage: ComicAuthorPage?
     @State private var tab: LibraryTab = .favorites
     @State private var bottomInset: CGFloat = 0
     @State private var pageStates = Dictionary(uniqueKeysWithValues: LibraryTab.allCases.map { ($0, LibraryPageState()) })
     var body: some View {
         NavigationStack {
-            ZStack {
-                libraryWorkspace
-                    .blur(radius: showImageOCR && !reduceMotion ? 14 : 0)
-                    .opacity(showImageOCR ? 0 : 1)
-                    .allowsHitTesting(!showImageOCR)
-                    .accessibilityHidden(showImageOCR)
-
-                Text("开发中")
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .blur(radius: !showImageOCR && !reduceMotion ? 14 : 0)
-                    .opacity(showImageOCR ? 1 : 0)
-                    .accessibilityHidden(!showImageOCR)
-                    .accessibilityIdentifier("imageOCRDevelopmentStatus")
-            }
+            libraryWorkspace
             .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
-            .accessibilityAction(.escape) {
-                if showImageOCR { setImageOCR(false) }
-            }
-            .navigationTitle(showImageOCR ? "image OCR" : "JM downloader")
+            .navigationTitle("JM downloader")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) { workspaceTitle }
@@ -49,7 +28,6 @@ struct ContentView: View {
                 }
             }
             .sheet(isPresented: $settings) { SettingsView(store: store) }
-            .navigationDestination(isPresented: $logHistory) { LogHistoryView(store: store) }
             .navigationDestination(isPresented: Binding(get: { authorPage != nil }, set: { if !$0 { authorPage = nil } })) {
                 if let authorPage { ComicAuthorView(store: store, comic: authorPage.comic) }
             }
@@ -66,12 +44,7 @@ struct ContentView: View {
         GeometryReader { geometry in
         let layout = AppLayout(width: geometry.size.width, height: geometry.size.height)
         VStack(spacing: 10) {
-            Picker("浏览类型", selection: $tab) {
-                ForEach(LibraryTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .accessibilityIdentifier("libraryTabs")
+            LibraryTabControl(selection: $tab)
                 .padding(.horizontal, layout.sideInset)
             TabView(selection: $tab) {
                 ForEach(LibraryTab.allCases, id: \.self) { item in
@@ -95,7 +68,7 @@ struct ContentView: View {
         }.frame(maxWidth: layout.contentWidth).frame(maxWidth: .infinity)
             .background(Color(uiColor: .systemGroupedBackground))
             .overlay(alignment: .bottom) {
-                FloatingLibraryNotice(store: store, favorites: pageStates[.favorites]!, recommendations: pageStates[.recommendations]!, tab: tab, onLogs: { logHistory = true })
+                FloatingLibraryNotice(store: store, favorites: pageStates[.favorites]!, recommendations: pageStates[.recommendations]!, tab: tab)
                     .padding(.horizontal, layout.noticeInset(bottomSafeArea: bottomInset))
                     .frame(maxWidth: layout.contentWidth)
                     .padding(.bottom, layout.noticeInset(bottomSafeArea: bottomInset))
@@ -105,40 +78,18 @@ struct ContentView: View {
     }
 
     private var workspaceTitle: some View {
-        ZStack {
-            Button("JM downloader") { setImageOCR(true) }
-                .contextMenu {
-                    if tab != .preview {
-                        AppButton("返回顶部", systemImage: "arrow.up.to.line", action: scrollToTop)
-                            .accessibilityIdentifier("scrollToTop")
-                    }
+        Text("JM downloader")
+            .font(.headline)
+            .foregroundStyle(.primary)
+            .accessibilityIdentifier("workspaceTitle")
+            .contextMenu {
+                if tab != .preview {
+                    AppButton("返回顶部", systemImage: "arrow.up.to.line", action: scrollToTop)
+                        .accessibilityIdentifier("scrollToTop")
                 }
-                .accessibilityIdentifier("openImageOCR")
-                .accessibilityHint("进入 image OCR")
-                .blur(radius: showImageOCR && !reduceMotion ? 8 : 0)
-                .opacity(showImageOCR ? 0 : 1)
-                .allowsHitTesting(!showImageOCR)
-                .accessibilityHidden(showImageOCR)
-
-            Button("image OCR") { setImageOCR(false) }
-                .accessibilityIdentifier("closeImageOCR")
-                .accessibilityHint("返回 JM downloader")
-                .blur(radius: !showImageOCR && !reduceMotion ? 8 : 0)
-                .opacity(showImageOCR ? 1 : 0)
-                .allowsHitTesting(showImageOCR)
-                .accessibilityHidden(!showImageOCR)
-        }
-        .font(.headline).foregroundStyle(.primary).buttonStyle(.plain)
+            }
     }
 
-    private func setImageOCR(_ visible: Bool) {
-        if visible {
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        }
-        withAnimation(.easeInOut(duration: reduceMotion ? 0.15 : 0.28)) {
-            showImageOCR = visible
-        }
-    }
     private func scrollToTop() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         pageStates[tab]?.scrollToTopRequest += 1
@@ -193,6 +144,8 @@ private struct WindowBottomInsetReader: UIViewRepresentable {
 @MainActor
 private final class LibraryPageState: ObservableObject {
     let comicFilter = LibraryComicFilterCache()
+    let categories = ComicCategoryCache()
+    @Published var expandedCategories = Set<String>()
     @Published var folder: String = "全部收藏夹"
     @Published var query: String = ""
     @Published var submittedQuery: String = ""
@@ -268,23 +221,28 @@ private struct LibraryModuleView: View {
     @State private var downloadAnchor: String?
     @State private var pendingDownloads: [Comic] = []
     @State private var pendingResume: UUID?
+    @State private var showDownloadCodeImport = false
     @Environment(\.appLayout) private var layout
     @FocusState private var searchFocused: Bool
 
     private var searchScope: ComicSearchScope { tab == .favorites ? .favorites : .recommendations }
     private var searchState: ComicSearchState { store.searchState(searchScope) }
     private var source: [Comic] { globalSearch ? searchState.results : (tab == .favorites ? store.favorites : store.recommendations) }
+    private var categorizes: Bool {
+        tab == .favorites ? store.preferences.favoritesCategorized == true : (tab == .recommendations && store.preferences.recommendationsCategorized == true)
+    }
+    private var usesLibraryThumbnails: Bool { categorizes || store.preferences.thumbnailPreviewEnabled == true }
     private var comics: [Comic] {
         pageState.comicFilter.value(for: LibraryComicFilter(
             comics: source, recommendations: tab == .recommendations, isSearch: globalSearch,
             downloaded: store.downloadedComicKeys,
-            excluded: Set(store.excluded.map(DownloadCatalog.key)),
+            excluded: store.blacklistedComicKeys,
             pendingDislikes: Set(store.pendingDislikedComics.map(DownloadCatalog.key)),
-            hidden: store.libraries[store.account]?.hiddenComicKeys ?? [],
+            hidden: store.blacklistedComicKeys,
             tagBlacklist: store.tagBlacklist, titleBlacklist: store.titleBlacklist,
             visibility: pageState.favoriteVisibility,
             showDownloaded: showDownloadedRecommendations, folder: folder,
-            hideDownloadedInThumbnails: store.preferences.thumbnailPreviewEnabled == true))
+            hideDownloadedInThumbnails: usesLibraryThumbnails))
     }
     private var selectionItems: [Comic] { tab == .downloads ? tasks.map(\.comic) : comics }
     private var catalog: [Comic] {
@@ -317,6 +275,7 @@ private struct LibraryModuleView: View {
             .accessibilityHidden(!isActive)
             .sheet(item: $previewComic) { CoverPreview(comic: $0, preferences: store.preferences) }
             .sheet(item: $onlineComic) { OnlineComicReader(store: store, comic: $0) }
+            .sheet(isPresented: $showDownloadCodeImport) { DownloadCodeImportView(store: store) }
             .onChangeCompat(of: isActive) { _, active in if !active { dismissTransientControls() } }
             .onChangeCompat(of: store.platform) { _, _ in resetPage() }
             .onChangeCompat(of: store.account) { _, _ in resetPage() }
@@ -380,15 +339,28 @@ private struct LibraryModuleView: View {
                     if displayed.isEmpty {
                         emptyLibrary
                     }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: store.preferences.thumbnailPreviewEnabled == true ? 3 : 1), spacing: 9) {
-                        ForEach(displayed) { comic in
-                            let key = DownloadCatalog.key(comic)
-                            if store.preferences.thumbnailPreviewEnabled == true {
-                                thumbnailCard(comic, job: accountJobs[key], isDownloaded: downloaded.contains(key))
-                            } else {
-                                comicRow(comic, isDownloaded: downloaded.contains(key), isRunning: accountJobs[key]?.state.isRunning == true)
-                            }
+                    if categorizes {
+                        ForEach(pageState.categories.value(for: displayed)) { group in
+                            DisclosureGroup(isExpanded: Binding(get: { pageState.expandedCategories.contains(group.id) }, set: { expanded in
+                                var transaction = Transaction(animation: nil)
+                                transaction.disablesAnimations = true
+                                withTransaction(transaction) {
+                                    if expanded { pageState.expandedCategories.insert(group.id) }
+                                    else { pageState.expandedCategories.remove(group.id) }
+                                }
+                            })) {
+                                libraryGrid(group.comics, jobs: accountJobs, downloaded: downloaded).padding(.top, 6)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "folder").frame(width: 24)
+                                    Text(group.title).lineLimit(1)
+                                    Spacer(minLength: 8)
+                                    Text(group.comics.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
+                                }.foregroundStyle(.primary)
+                            }.disclosureGroupStyle(PDFCategoryDisclosureStyle(identifier: tab.rawValue + ":" + group.id))
                         }
+                    } else {
+                        libraryGrid(displayed, jobs: accountJobs, downloaded: downloaded)
                     }
                     if globalSearch && searchState.page > 0 && (searchState.hasMore || searchState.failure != nil) {
                         let next = searchState.page + 1
@@ -418,11 +390,24 @@ private struct LibraryModuleView: View {
             }
         }.padding(.horizontal, layout.sideInset).padding(.top, 8)
     }
+    private func libraryGrid(_ items: [Comic], jobs: [String: DownloadJob], downloaded: Set<String>) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: usesLibraryThumbnails ? 3 : 1), spacing: 9) {
+            ForEach(items) { comic in
+                let key = DownloadCatalog.key(comic)
+                if usesLibraryThumbnails {
+                    thumbnailCard(comic, job: jobs[key], isDownloaded: downloaded.contains(key))
+                } else {
+                    comicRow(comic, isDownloaded: downloaded.contains(key), isRunning: jobs[key]?.state.isRunning == true)
+                }
+            }
+        }
+    }
     private var menuState: LibraryMenuState {
         LibraryMenuState(pageOwner: ObjectIdentifier(pageState), page: tab, mode: mode, visibility: pageState.favoriteVisibility,
                          showDownloadedRecommendations: showDownloadedRecommendations,
                          hasSelection: !selected.isEmpty, deletionAnchor: deleteAnchor, deletionIDs: deleteIDs,
-                         usesThumbnails: store.preferences.thumbnailPreviewEnabled == true)
+                         usesThumbnails: store.preferences.thumbnailPreviewEnabled == true,
+                         downloadCodeEnabled: store.preferences.downloadCodeEnabled == true, categorizes: categorizes)
     }
     private var controls: some View {
         HStack(spacing: 18) {
@@ -445,7 +430,7 @@ private struct LibraryModuleView: View {
                 Menu {
                     AppButton("选择漫画", systemImage: "checkmark.circle") { beginSelection(.download) }
                     if tab == .favorites {
-                        AppButton(mode == .hide ? "关闭隐藏漫画" : "选择隐藏漫画", systemImage: mode == .hide ? "xmark.circle" : "eye.slash") {
+                        AppButton(mode == .hide ? "取消选择" : "选择拉入黑名单", systemImage: mode == .hide ? "xmark.circle" : "nosign") {
                             if mode == .hide { endSelection() } else { beginSelection(.hide) }
                         }
                         Divider()
@@ -453,9 +438,7 @@ private struct LibraryModuleView: View {
                         AppButton(showDownloadedFavorites ? "隐藏已下载" : "查看已下载", systemImage: "checkmark.circle") {
                             showDownloadedFavorites.toggle(); endSelection()
                         }
-                        AppButton(showHiddenFavorites ? "收起隐藏漫画" : "查看隐藏漫画", systemImage: "eye") {
-                            showHiddenFavorites.toggle(); endSelection()
-                        }
+
                     } else {
                         AppButton("刷新列表", systemImage: "arrow.clockwise") { refreshCurrentList() }
                         Divider()
@@ -466,7 +449,14 @@ private struct LibraryModuleView: View {
                         }
                     }
                     Divider()
-                    PreviewModeMenuButton(store: store, usesThumbnails: store.preferences.thumbnailPreviewEnabled == true)
+                    AppButton("分类", systemImage: categorizes ? "checkmark" : "circle") {
+                        var preferences = store.preferences
+                        if tab == .favorites { preferences.favoritesCategorized = !categorizes }
+                        else { preferences.recommendationsCategorized = !categorizes }
+                        store.savePreferences(preferences)
+                    }.accessibilityValue(categorizes ? "已开启" : "已关闭")
+                    PreviewModeMenuButton(store: store, usesThumbnails: usesLibraryThumbnails)
+                        .disabled(categorizes)
                 } label: { Label("更多", systemImage: "ellipsis.circle") }
                     .menuOrder(.fixed)
                     .accessibilityIdentifier("libraryMore-" + tab.rawValue)
@@ -481,9 +471,9 @@ private struct LibraryModuleView: View {
             }
             Text("已选 \(selected.count)").foregroundStyle(.secondary)
             Spacer()
-            Button(mode == .hide ? "隐藏漫画" : "下载") {
+            Button(mode == .hide ? "拉入黑名单" : "下载") {
                 let items = catalog.filter { selected.contains($0.id) }
-                if mode == .hide { store.hideFavorites(items); endSelection() }
+                if mode == .hide { store.addToBlacklist(items); endSelection() }
                 else { requestDownload(items, anchor: "selection"); if downloadAnchor == nil { endSelection() } }
             }.disabled(selected.isEmpty)
             Button("取消") { endSelection() }
@@ -529,12 +519,14 @@ private struct LibraryModuleView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(comic.title)
             .contextMenu {
-                if mode == .none && canDownload {
-                    AppButton("下载漫画", systemImage: "arrow.down") {
-                        requestDownload([comic], anchor: anchor)
-                    }.disabled(store.scanningDownloads)
-                }
-                comicMenu(comic, anchor: anchor)
+                StableControl(key: ComicContextMenuState(owner: ObjectIdentifier(store), account: store.account, comic: comic, reference: tab.rawValue + anchor, flags: [mode == .none, canDownload, store.scanningDownloads, store.preferences.onlinePreviewEnabled == true, store.isComicBlacklisted(comic)])) {
+                    if mode == .none && canDownload {
+                        AppButton("下载漫画", systemImage: "arrow.down") {
+                            requestDownload([comic], anchor: anchor)
+                        }.disabled(store.scanningDownloads)
+                    }
+                    comicMenu(comic, anchor: anchor)
+                }.equatable()
             }
 
             // The menu lifts the face for its preview. Keep live job controls
@@ -566,7 +558,7 @@ private struct LibraryModuleView: View {
             Spacer(minLength: 0)
             if mode == .none {
                 if isDownloaded {
-                    Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(.green)
+                    Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(.primary)
                         .accessibilityLabel("已下载 \(comic.title)").accessibilityIdentifier("downloaded-" + comic.id)
                 } else if isRunning {
                     ProgressView().tint(.primary).controlSize(.regular).frame(width: 28, height: 28)
@@ -584,7 +576,11 @@ private struct LibraryModuleView: View {
                 if mode != .none { toggle(comic.id) }
                 else if location.x <= layout.cardWidth * 0.8 { previewComic = comic }
             }
-            .contextMenu { comicMenu(comic, anchor: "library:" + DownloadCatalog.key(comic)) }
+            .contextMenu {
+                StableControl(key: ComicContextMenuState(owner: ObjectIdentifier(store), account: store.account, comic: comic, reference: tab.rawValue + "row", flags: [mode == .none, store.scanningDownloads, store.preferences.onlinePreviewEnabled == true, store.isComicBlacklisted(comic)])) {
+     comicMenu(comic, anchor: "library:" + DownloadCatalog.key(comic))
+                }.equatable()
+            }
             .popover(isPresented: downloadBinding("library:" + DownloadCatalog.key(comic)), attachmentAnchor: .rect(.bounds), arrowEdge: nil) { cardActionContent }
     }
     private var queueControls: some View {
@@ -602,6 +598,10 @@ private struct LibraryModuleView: View {
                         }.disabled(mode != .none && selected.isEmpty)
                         Divider()
                         PreviewModeMenuButton(store: store, usesThumbnails: store.preferences.thumbnailPreviewEnabled == true)
+                        if store.preferences.downloadCodeEnabled == true {
+                            AppButton("粘贴下载码", systemImage: "doc.on.clipboard") { showDownloadCodeImport = true }
+                                .accessibilityIdentifier("importDownloadCode")
+                        }
                     } label: { Image(systemName: "ellipsis.circle") }
                     .menuOrder(.fixed)
                     .accessibilityLabel("任务操作")
@@ -631,7 +631,7 @@ private struct LibraryModuleView: View {
                         }
                     }
                     ForEach(displayed) { job in jobRow(job) }
-                }.padding(.top, 8).padding(.horizontal, layout.sideInset).padding(.bottom, 100 + bottomInset)
+                }.padding(.top, 8).padding(.horizontal, layout.sideInset).padding(.bottom, 24 + bottomInset)
             }.scrollIndicators(.hidden).libraryScrollEdges()
                 .onChangeCompat(of: pageState.scrollToTopRequest) { _, _ in
                     withAnimation(.appTransition) { reader.scrollTo("queueTop", anchor: .top) }
@@ -668,9 +668,11 @@ private struct LibraryModuleView: View {
                 else if location.x <= layout.cardWidth * 0.8 { previewComic = job.comic }
             }
             .contextMenu {
-                if job.state.isRunning { AppButton("暂停下载", systemImage: "pause") { store.engine.pause(job.id) } }
-                comicMenu(job.comic, anchor: "job:" + job.id.uuidString)
-                if let output = job.output { ShareLink(item: output) { Label("分享 PDF", systemImage: "square.and.arrow.up") } }
+                StableControl(key: ComicContextMenuState(owner: ObjectIdentifier(store), account: store.account, comic: job.comic, reference: job.id.uuidString + (job.output?.absoluteString ?? ""), flags: [job.state.isRunning, store.preferences.onlinePreviewEnabled == true, store.isComicBlacklisted(job.comic)])) {
+                    if job.state.isRunning { AppButton("暂停下载", systemImage: "pause") { store.engine.pause(job.id) } }
+                    comicMenu(job.comic, anchor: "job:" + job.id.uuidString)
+                    if let output = job.output { ShareLink(item: output) { Label("分享 PDF", systemImage: "square.and.arrow.up") } }
+                }.equatable()
             }
             .popover(isPresented: jobConfirmationBinding("job:" + job.id.uuidString), attachmentAnchor: .rect(.bounds), arrowEdge: nil) {
                 if deleteAnchor != nil { deletionContent }
@@ -687,25 +689,14 @@ private struct LibraryModuleView: View {
         }
     }
     @ViewBuilder private func comicMenu(_ comic: Comic, anchor: String) -> some View {
-        AppButton("详细信息", systemImage: "info.circle") { previewComic = comic }
+        if tab == .downloads { AppButton("详细信息", systemImage: "info.circle") { previewComic = comic } }
         AppButton("查看作者信息", systemImage: "person.crop.circle") { onAuthor(comic) }
         if store.preferences.onlinePreviewEnabled == true && (tab == .favorites || tab == .recommendations) {
             AppButton("在线预览", systemImage: "book") { onlineComic = comic }
         }
-        if tab == .favorites {
-            if store.isHiddenFavorite(comic) {
-                AppButton("取消隐藏漫画", systemImage: "eye") { store.showFavorite(comic) }
-            } else {
-                AppButton("隐藏漫画", systemImage: "eye.slash") { store.hideFavorites([comic]) }
-            }
-        } else if tab == .recommendations {
-            AppButton("不喜欢该漫画", systemImage: "hand.thumbsdown") { store.exclude([comic], disliked: true) }
-        } else {
-            if store.isAutomaticExcluded(comic) {
-                AppButton("取消排除该漫画", systemImage: "arrow.triangle.2.circlepath") { store.restoreAutomatic(comic) }
-            } else {
-                AppButton("排除该漫画", systemImage: "hand.raised") { store.exclude([comic]) }
-            }
+        AppButton("拉入黑名单", systemImage: "nosign") { store.addToBlacklist([comic]) }
+            .disabled(store.isComicBlacklisted(comic))
+        if tab == .downloads {
             AppButton("删除任务及下载缓存", systemImage: "trash", role: .destructive) {
                 deleteIDs = [comic.id]; deleteAnchor = anchor
             }
@@ -742,7 +733,7 @@ private struct LibraryModuleView: View {
     @ViewBuilder private var cardActionContent: some View {
         if downloadAnchor != nil {
             ComicConfirmationPopover(
-                title: pendingDownloads.count == 1 ? "该漫画已被排除，是否下载？" : "包含已排除漫画，是否下载？",
+                title: pendingDownloads.count == 1 ? "该漫画在黑名单中，是否下载？" : "包含黑名单漫画，是否下载？",
                 message: "", tint: store.preferences.accent,
                 identifier: "confirmExcludedDownload", singleLine: true) {
                     if let id = pendingResume { store.resumeJob(id, confirmedExcluded: true) }
@@ -848,7 +839,6 @@ struct LibraryStatusIcon: View {
     enum Status { case queue, loading, searching, disconnected, failed, empty }
     let state: Status
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var rotating = false
     var body: some View {
         ZStack {
             switch state {
@@ -858,11 +848,7 @@ struct LibraryStatusIcon: View {
                 Image(systemName: "tray.and.arrow.down").font(.system(size: 28, weight: .medium))
                     .appPulse(active: !reduceMotion)
             case .searching:
-                Circle().stroke(Color.primary.opacity(0.15), lineWidth: 2).padding(4)
-                Circle().trim(from: 0.05, to: 0.32).stroke(Color.primary, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).padding(4)
-                    .rotationEffect(.degrees(rotating && !reduceMotion ? 360 : 0))
-                Image(systemName: "book.closed").font(.system(size: 23, weight: .medium)).offset(x: -3, y: -2)
-                Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .bold)).offset(x: 12, y: 12)
+                SearchActivityArtwork()
             case .disconnected:
                 Image(systemName: "wifi.slash").font(.system(size: 27, weight: .medium)).offset(y: -5)
                 Capsule().fill(Color.primary.opacity(0.3)).frame(width: 24, height: 3).offset(y: 20)
@@ -874,13 +860,8 @@ struct LibraryStatusIcon: View {
                 Image(systemName: "doc.text").font(.system(size: 27, weight: .medium)).offset(x: -4, y: -3)
                 Image(systemName: "xmark.circle.fill").font(.system(size: 17, weight: .semibold)).offset(x: 12, y: 13)
             }
-        }.symbolRenderingMode(.monochrome).foregroundStyle(.primary).frame(width: 62, height: 62).accessibilityHidden(true)
-            .task(id: state == .searching && !reduceMotion) {
-                rotating = false
-                if state == .searching && !reduceMotion {
-                    withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) { rotating = true }
-                }
-            }
+        }.symbolRenderingMode(.monochrome).foregroundStyle(.primary).frame(width: state == .searching ? 100 : 62, height: 68).accessibilityHidden(true)
+
     }
 }
 
@@ -896,20 +877,6 @@ struct JobProgressBar: View {
         }.frame(height: 4).animation(.linear(duration: 0.2), value: value)
             .accessibilityLabel(reversed ? "PDF 合成进度，从右向左" : "图片下载进度")
             .accessibilityValue("\(Int(value * 100))%")
-    }
-}
-
-private struct LogHistoryView: View {
-    @ObservedObject var store: AppStore
-    var body: some View {
-        List(store.logs) { entry in
-            VStack(alignment: .leading, spacing: 5) {
-                Text(entry.text)
-                Text(entry.date, style: .time).font(.caption).foregroundStyle(.secondary)
-            }
-        }.overlay { if store.logs.isEmpty { AppEmptyView("暂无提示", systemImage: "text.bubble") } }
-            .navigationTitle("提示记录").navigationBarTitleDisplayMode(.inline)
-            .toolbar(.visible, for: .navigationBar)
     }
 }
 
@@ -930,19 +897,17 @@ struct ComicCardStyle: ViewModifier {
     let favorites: LibraryPageState
     let recommendations: LibraryPageState
     let tab: LibraryTab
-    let onLogs: () -> Void
-    @State private var lastNoticeTab: LibraryTab = .favorites
+    private var showsNotice: Bool { tab == .favorites || tab == .recommendations }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        SharedLibraryNotice(store: store, favorites: favorites, recommendations: recommendations,
-                            tab: tab == .preview ? lastNoticeTab : tab, isVisible: tab != .preview, onLogs: onLogs)
-            .opacity(tab == .preview ? 0 : 1)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: tab == .preview)
-            .allowsHitTesting(tab != .preview)
-            .accessibilityHidden(tab == .preview)
-            .onChangeCompat(of: tab) { _, page in
-                if page != .preview && lastNoticeTab != page { lastNoticeTab = page }
+        Group {
+            if showsNotice {
+                SharedLibraryNotice(store: store, favorites: favorites, recommendations: recommendations,
+                                    tab: tab, isVisible: true)
+                    .transition(.opacity)
             }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: showsNotice)
     }
 }
 
@@ -953,47 +918,46 @@ struct ComicCardStyle: ViewModifier {
     @ObservedObject var recommendations: LibraryPageState
     let tab: LibraryTab
     let isVisible: Bool
-    let onLogs: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         ZStack {
-            noticeText(.downloads)
-            noticeText(.favorites)
-            noticeText(.recommendations)
-            noticeIcons
+            noticeText(tab)
+            noticeIcons.accessibilityHidden(true)
         }.foregroundStyle(.primary).frame(maxWidth: .infinity).frame(height: 66)
             .contentShape(Capsule())
-            .onTapGesture { if tab == .downloads { onLogs() } }
             .modifier(NoticeCapsuleStyle(transparent: true))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(message(for: tab))
-            .accessibilityAction { if tab == .downloads { onLogs() } }
-            .accessibilityAddTraits(tab == .downloads ? .isButton : .isStaticText)
-            .accessibilityRemoveTraits(tab == .downloads ? .isStaticText : .isButton)
+            .accessibilityElement(children: .combine)
             .accessibilityHidden(!isVisible)
             .accessibilityIdentifier("sharedNoticeCapsule")
+            .allowsHitTesting(false)
     }
     private func noticeText(_ page: LibraryTab) -> some View {
-        Text(message(for: page))
+        let search = store.searchState(.recommendations)
+        let startedAt = recommendations.globalSearch ? search.startedAt : store.recommendationStartedAt
+        let busy = recommendations.globalSearch ? search.searching : store.recommending
+        let failure = recommendations.globalSearch ? search.failure : (store.recommendationFailure ?? store.favoriteFailure)
+        return Group {
+            if page == .recommendations, tab == page, isVisible,
+               busy, failure == nil, let start = startedAt {
+                SimulatedSearchProgressText(startedAt: start)
+            } else { Text(message(for: page)) }
+        }
+            .accessibilityHidden(tab != page)
             .padding(.horizontal, 52)
             .frame(maxWidth: .infinity)
             .font(.caption)
             .monospacedDigit()
             .multilineTextAlignment(.center).lineLimit(2)
-            .opacity(tab == page ? 1 : 0)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: tab)
+            .transaction { $0.animation = nil }
     }
     private var noticeIcons: some View {
         HStack {
             Image(systemName: "text.bubble").font(.title3)
             Spacer()
-            Image(systemName: "chevron.right").font(.caption2)
-                .opacity(tab == .downloads ? 1 : 0)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: tab == .downloads)
+
         }.padding(.horizontal, 22)
     }
     private func message(for page: LibraryTab) -> String {
-        if page == .downloads { return store.logs.first?.text ?? "准备就绪 · 下载文件保存在文件 App" }
         let state = page == .favorites ? favorites : recommendations
         let search = store.searchState(page == .favorites ? .favorites : .recommendations)
         let progress = state.globalSearch ? search.load : (page == .favorites ? store.favoriteLoad : store.recommendationLoad)
@@ -1011,8 +975,16 @@ private struct NoticeCapsuleStyle: ViewModifier {
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *), !AppAppearance.forceTraditional {
-            content.glassEffect(transparent ? .clear : .regular.interactive(interactive), in: Capsule())
+            if transparent {
+                content.background {
+                    Color.clear.glassEffect(.regular, in: Capsule())
+                        .allowsHitTesting(false)
+                }
                 .contentShape(.accessibility, Rectangle())
+            } else {
+            content.glassEffect(.regular.interactive(interactive), in: Capsule())
+                .contentShape(.accessibility, Rectangle())
+            }
         } else {
             traditional(content)
         }
@@ -1036,10 +1008,20 @@ struct CoverPreview: View {
             GeometryReader { geometry in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 18).fill(preferences.accent.opacity(0.12))
-                        if let image { Image(uiImage: image).resizable().scaledToFit().comicImageBrightness().clipShape(RoundedRectangle(cornerRadius: 18)) }
-                        else { ProgressView().tint(.primary).controlSize(.large) }
+                    GeometryReader { bounds in
+                        if let image {
+                            let scale = min(bounds.size.width / image.size.width, bounds.size.height / image.size.height)
+                            Image(uiImage: image).resizable()
+                                .frame(width: image.size.width * scale, height: image.size.height * scale)
+                                .comicImageBrightness()
+                                .clipShape(RoundedRectangle(cornerRadius: 18))
+                                .accessibilityIdentifier("detailCoverImage")
+                                .accessibilityLabel("漫画封面")
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            ProgressView().tint(.primary).controlSize(.large)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
                     }.frame(maxWidth: .infinity).frame(height: AppLayout(width: geometry.size.width, height: geometry.size.height).previewHeight)
                     Text(comic.title).font(.title2.bold())
                     Text(comic.reference).font(.subheadline).foregroundStyle(.secondary)

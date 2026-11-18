@@ -17,7 +17,7 @@ final class LibraryComicFilterTests: XCTestCase {
         input.folder = "two"
         XCTAssertTrue(cache.value(for: input).isEmpty)
         input.isSearch = true
-        XCTAssertEqual(cache.value(for: input).map(\.id), ["1", "2"])
+        XCTAssertEqual(cache.value(for: input).map(\.id), ["2"])
     }
     @MainActor func testCachedRecommendationsFollowExclusionAndBlacklistChanges() {
         let a = Comic(id: "1", title: "A", tags: ["AI绘图"])
@@ -33,6 +33,6 @@ final class LibraryComicFilterTests: XCTestCase {
         input.titleBlacklist = ["侦探"]
         XCTAssertTrue(cache.value(for: input).isEmpty)
         input.isSearch = true
-        XCTAssertEqual(cache.value(for: input).map(\.id), ["1", "2"])
+        XCTAssertTrue(cache.value(for: input).isEmpty)
     }
 }

@@ -383,6 +383,11 @@ actor JMAPI: ComicAPI {
         await tagCache.store(tags, for: comic)
         return full
     }
+    func downloadMetadata(for comic: Comic) async throws -> Comic {
+        let data = try await request("/album", query: ["id": try Validation.numericID(comic.id)])
+        guard let full = try comics([data]).first, full.id == comic.id else { throw JMError.message("漫画信息不完整，请重试。") }
+        return full
+    }
     func manifest(for comic: Comic) async throws -> [PageAsset] {
         let aid = try Validation.numericID(comic.id)
         let album = try await request("/album", query: ["id": aid])

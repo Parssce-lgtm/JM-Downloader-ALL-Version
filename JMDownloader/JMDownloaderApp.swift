@@ -32,6 +32,7 @@ struct JMDownloaderApp: App {
         WindowGroup {
             appContent
                 .tint(navigation.configuration.preferences.accent)
+                .labelStyle(MonochromeControlLabelStyle())
                 .preferredColorScheme(navigation.configuration.preferences.colorScheme)
                 .environment(\.comicBrightnessMultiplier, navigation.configuration.preferences.comicBrightnessMultiplier)
                 .task { store.start() }

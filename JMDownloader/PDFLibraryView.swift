@@ -15,11 +15,16 @@ struct DeveloperSettingsView: View {
                     preferences.onlinePreviewEnabled = enabled
                     store.savePreferences(preferences)
                 })).settingsSwitchTint().accessibilityIdentifier("enableOnlinePreview")
+                Toggle("下载码分享", isOn: Binding(get: { store.preferences.downloadCodeEnabled == true }, set: { enabled in
+                    var preferences = store.preferences
+                    preferences.downloadCodeEnabled = enabled
+                    store.savePreferences(preferences)
+                })).settingsSwitchTint().accessibilityIdentifier("enableDownloadCode")
             }
             Section("漫画亮度") {
                 ComicBrightnessSlider(store: store)
             }
-        }.navigationTitle("开发者功能")
+        }.navigationTitle("开发者功能").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -163,11 +168,13 @@ private enum LocalPDFLoader {
 }
 
 private enum PDFLibrarySheet: Identifiable {
-    case reader(LocalPDF), details(LocalPDF)
+    case reader(LocalPDF), details(LocalPDF), downloadCode(ComicDownloadCode.Share), share(PDFShareRequest)
     var id: String {
         switch self {
         case .reader(let file): "reader:" + file.id
         case .details(let file): "details:" + file.id
+        case .downloadCode(let share): "downloadCode:" + share.id.uuidString
+        case .share(let request): "share:" + request.id.uuidString
         }
     }
 }
@@ -175,16 +182,6 @@ private enum PDFLibrarySheet: Identifiable {
 private struct PDFDeletionRequest {
     let files: [LocalPDF]
     var isBatch = false
-}
-
-private struct SharedPDF: Transferable {
-    let url: URL
-
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .pdf) { file in
-            SentTransferredFile(file.url)
-        }
-    }
 }
 
 struct PDFLibraryView: View {
@@ -199,12 +196,9 @@ struct PDFLibraryView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var selectionGlass
     @State private var query = ""
     @State private var searchVisible = false
     @State private var sort: PDFSort = .time
-    @State private var expandedCategories = Set<String>()
-    @State private var categoryInTransition: String?
     @State private var loading = false
     @State private var failure: String?
     @State private var sheet: PDFLibrarySheet?
@@ -233,10 +227,13 @@ struct PDFLibraryView: View {
         self.onAuthor = onAuthor
         library = store.pdfLibrary
     }
+    private var visibleFiles: [LocalPDF] {
+        let blocked = store.blacklistedComicKeys
+        return files.filter { library.isVisible($0.id) && !blocked.contains($0.comicKey) }
+    }
     private var visible: [LocalPDF] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let filtered = files.filter { file in
-            guard library.isVisible(file.id) else { return false }
+        let filtered = visibleFiles.filter { file in
             guard !text.isEmpty else { return true }
             if text.hasPrefix("#") || text.hasPrefix("＃") {
                 let tag = ComicSearchQuery.normalizedTag(String(text.dropFirst()))
@@ -257,8 +254,9 @@ struct PDFLibraryView: View {
     }
     var body: some View {
         let displayed = visible
-        let selected = selection.isEmpty ? [] : files.filter { selection.contains($0.id) && library.isVisible($0.id) && !busy.contains($0.id) }
-        let categorySource = CategorySource(files: files.filter { library.isVisible($0.id) },
+        let available = visibleFiles
+        let selected = selection.isEmpty ? [] : available.filter { selection.contains($0.id) && !busy.contains($0.id) }
+        let categorySource = CategorySource(files: available,
                                             favorites: library.arrangement.favorites, ready: library.hasScannedFiles)
         return VStack(spacing: 6) {
             HStack(spacing: 18) {
@@ -273,6 +271,7 @@ struct PDFLibraryView: View {
                         Menu {
                             AppButton("选择", systemImage: "checkmark.circle") {
                                 searchFocused = false
+                                selection.removeAll()
                                 withAnimation(reduceMotion ? nil : .default) { selecting = true }
                             }
                             let categorized = library.arrangement.categorizes
@@ -310,8 +309,8 @@ struct PDFLibraryView: View {
                             ProgressView("正在整理分类…").tint(.primary).padding(32)
                         }
                     } else {
-                        let pinned = displayed.filter { library.arrangement.pinned.contains($0.id) }
-                        let remaining = displayed.filter { !library.arrangement.pinned.contains($0.id) }
+                        let pinned = displayed.filter { library.arrangement.isMarked($0) }
+                        let remaining = displayed.filter { !library.arrangement.isMarked($0) }
                         if !pinned.isEmpty {
                             Label("置顶", systemImage: "pin").font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -325,7 +324,7 @@ struct PDFLibraryView: View {
                 .padding(.top, 8)
                 .padding(.horizontal, layout.sideInset)
                 .padding(.bottom, selecting ? selectionBottomPadding + 60 : 48)
-            }.scrollIndicators(.hidden)
+            }.accessibilityIdentifier("localPDFScroll").scrollIndicators(.hidden)
                 .refreshable { await reload() }
                 .libraryScrollEdges()
         }
@@ -349,11 +348,13 @@ struct PDFLibraryView: View {
                 guard categorySource.ready else { return }
                 await library.prepareCategories(for: categorySource.files)
             }
-            .onChangeCompat(of: scenePhase) { _, phase in if phase == .active { Task { await reload() } } }
+            .onChangeCompat(of: scenePhase) { _, phase in
+                if phase == .active, case nil = sheet { Task { await reload() } }
+            }
             .alert("操作未完成", isPresented: Binding(get: { actionFailure != nil }, set: { if !$0 { actionFailure = nil } })) {
                 Button("好", role: .cancel) { actionFailure = nil }
             } message: { Text(actionFailure ?? "") }
-            .sheet(item: $sheet) { content in
+            .sheet(item: $sheet, onDismiss: { Task { await reload() } }) { content in
                 Group {
                 switch content {
                 case .reader(let file):
@@ -364,6 +365,12 @@ struct PDFLibraryView: View {
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button { sheet = nil } label: { Text("完成").foregroundStyle(.primary) }.tint(.primary) } }
                 }.presentationDragIndicator(.visible)
                 case .details(let file): PDFCoverDetails(file: file)
+                case .downloadCode(let share): DownloadCodeShareView(share: share)
+                case .share(let request):
+                    PDFShareSheet(request: request) { error in
+                        if case .share(let current) = sheet, current.id == request.id { sheet = nil }
+                        if let error { actionFailure = error.localizedDescription }
+                    }
                 }
                 }.preferredColorScheme(store.preferences.colorScheme)
                     .tint(store.preferences.accent)
@@ -378,67 +385,41 @@ struct PDFLibraryView: View {
     private func categoryList(_ groups: [PDFCategory]) -> some View {
         LazyVStack(spacing: 6) {
             ForEach(groups) { group in
-                let expanded = expandedCategories.contains(group.id)
-                let animating = categoryInTransition == group.id && !reduceMotion
-                let animatedCards = group.files.prefix(9)
-                let remainingCards = group.files.dropFirst(animatedCards.count)
+                let expanded = library.expandedCategories.contains(group.id)
                 VStack(spacing: 0) {
-                    Button {
-                        toggleCategory(group.id)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: group.id == "favorites" ? "star" : "folder").frame(width: 24)
-                            Text(group.title).lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text(group.files.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                                .rotationEffect(.degrees(expanded ? 90 : 0))
-                                .accessibilityHidden(true)
-                        }
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 14).padding(.vertical, 12)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .allowsHitTesting(categoryInTransition == nil)
-                    .accessibilityValue(expanded ? "已展开" : "已收起")
-                    PDFCategoryReveal(progress: expanded ? 1 : 0) {
+                    DisclosureGroup(isExpanded: Binding(get: { expanded }, set: { value in
+                        if value != library.expandedCategories.contains(group.id) { toggleCategory(group.id) }
+                    })) {
                         Group {
                             if group.files.isEmpty {
-                                Text("暂无收藏").font(.caption).foregroundStyle(.secondary).padding(.vertical, 8)
+                                Text("暂无置顶").font(.caption).foregroundStyle(.secondary).padding(.vertical, 8)
                             } else {
-                                pdfGrid(animatedCards)
+                                pdfGrid(group.files)
                             }
                         }
                         .padding(.top, 6)
+                        .allowsHitTesting(expanded)
+                        .accessibilityHidden(!expanded)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: group.id == "favorites" ? "pin" : "folder").frame(width: 24)
+                            Text(group.title).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text(group.files.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        .foregroundStyle(.primary)
                     }
-                    .clipped()
-                    .allowsHitTesting(expanded && !animating)
-                    .accessibilityHidden(!expanded)
-                    if expanded && !animating && !remainingCards.isEmpty {
-                        pdfGrid(remainingCards)
-                            .padding(.top, 10)
-                            .transition(.identity)
-                    }
+                    .disclosureGroupStyle(PDFCategoryDisclosureStyle(identifier: group.id))
                 }
             }
         }
     }
 
     private func toggleCategory(_ id: String) {
-        guard categoryInTransition == nil else { return }
-        categoryInTransition = id
-        let animation = reduceMotion ? nil : Animation.easeInOut(duration: 0.24)
-        withAnimation(animation) {
-            if expandedCategories.contains(id) { expandedCategories.remove(id) }
-            else { expandedCategories.insert(id) }
-        }
-        // Keep the remainder out of the reveal layout while the first rows animate.
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(300))
-            categoryInTransition = nil
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            library.toggleCategory(id)
         }
     }
 
@@ -473,8 +454,10 @@ struct PDFLibraryView: View {
         #if compiler(>=6.2)
         if #available(iOS 26, *), !AppAppearance.forceTraditional {
             GlassEffectContainer(spacing: 16) {
-                if selecting { selectionBar(selected) }
+                if selecting { selectionBar(selected).transition(.blurReplace) }
             }
+        } else if #available(iOS 17, *) {
+            if selecting { selectionBar(selected).transition(.blurReplace) }
         } else {
             if selecting { selectionBar(selected).transition(.opacity) }
         }
@@ -485,19 +468,26 @@ struct PDFLibraryView: View {
 
     private func selectionBar(_ selected: [LocalPDF]) -> some View {
         HStack(spacing: 12) {
-            if selected.isEmpty {
-                Button {} label: { selectionIcon("square.and.arrow.up", id: "share", enabled: false) }
-                    .disabled(true)
-                    .accessibilityLabel("分享")
-            } else {
-                ShareLink(items: selected.map { SharedPDF(url: $0.url) }, preview: { pdf in
-                    SharePreview(pdf.url.deletingPathExtension().lastPathComponent)
-                }) {
-                    selectionIcon("square.and.arrow.up", id: "share", enabled: true)
+            Menu {
+                if store.preferences.downloadCodeEnabled == true {
+                    AppButton("分享下载码", systemImage: "number") {
+                        do { sheet = .downloadCode(try ComicDownloadCode.share(files: selected)) }
+                        catch { actionFailure = error.localizedDescription }
+                    }.accessibilityIdentifier("shareDownloadCode")
                 }
-                .accessibilityLabel("分享")
-                .accessibilityIdentifier("shareSelectedPDFs")
-            }
+                AppButton("收藏", systemImage: "pin") {
+                    updateArrangement { arrangement in
+                        for file in selected { arrangement.setMarked(true, file: file, files: files) }
+                    }
+                }
+                AppButton("分享", systemImage: "square.and.arrow.up") { presentShare(selected) }
+                    .accessibilityIdentifier("shareSelectedPDFs")
+            } label: { selectionIcon("ellipsis") }
+            .menuOrder(.fixed)
+            .disabled(selected.isEmpty)
+            .modifier(PDFSelectionControlStyle())
+            .accessibilityLabel("更多")
+            .accessibilityIdentifier("moreSelectedPDFs")
             Text(selected.isEmpty ? "选择项目" : "已选择 \(selected.count) 部漫画")
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
@@ -508,41 +498,29 @@ struct PDFLibraryView: View {
             Button(role: .destructive) {
                 deletion = PDFDeletionRequest(files: selected, isBatch: true)
             } label: {
-                selectionIcon("trash", id: "delete", enabled: !selected.isEmpty)
+                selectionIcon("trash")
             }
             .disabled(selected.isEmpty)
+            .modifier(PDFSelectionControlStyle())
             .accessibilityLabel("删除所选 PDF")
             .accessibilityIdentifier("deleteSelectedPDFs")
             .popover(isPresented: deletionBinding(for: nil), attachmentAnchor: .rect(.bounds), arrowEdge: nil) {
                 deletionContent
             }
         }
-        .buttonStyle(.plain)
         .padding(.horizontal, layout.sideInset + 8)
     }
 
-    @ViewBuilder private func selectionIcon(_ symbol: String, id: String, enabled: Bool) -> some View {
-        let icon = Image(systemName: symbol)
+    private func selectionIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
             .font(.title3.weight(.medium))
-            .foregroundStyle(Color.primary.opacity(enabled ? 1 : 0.35))
-            .frame(width: 46, height: 46)
-            .contentShape(Circle())
-        #if compiler(>=6.2)
-        if #available(iOS 26, *), !AppAppearance.forceTraditional {
-            icon.glassEffect(.regular.interactive(enabled), in: Circle())
-                .glassEffectID(id, in: selectionGlass)
-                .glassEffectTransition(reduceMotion ? .identity : .materialize)
-        } else {
-            icon.background(.regularMaterial, in: Circle())
-        }
-        #else
-        icon.background(.regularMaterial, in: Circle())
-        #endif
+            .foregroundStyle(.primary)
+            .frame(width: 24, height: 24)
+            .accessibilityHidden(true)
     }
 
     private func finishSelection() {
         withAnimation(reduceMotion ? nil : .default) { selecting = false }
-        selection.removeAll()
     }
 
     private func pdfRow(_ file: LocalPDF) -> some View {
@@ -579,11 +557,13 @@ struct PDFLibraryView: View {
         }.buttonStyle(.plain).accessibilityLabel(file.title)
             .opacity(library.isDisliked(file.id) ? 0.42 : 1)
             .accessibilityIdentifier("localPDF-" + file.url.lastPathComponent)
-            .accessibilityValue(selecting ? (selected ? "已选择" : "未选择") : (library.isDisliked(file.id) ? "不喜欢" : ""))
+            .accessibilityValue(selecting ? (selected ? "已选择" : "未选择") : (library.isDisliked(file.id) ? "已拉入黑名单" : ""))
             .accessibilityAddTraits(selecting && selected ? .isSelected : [])
             .disabled(busy.contains(file.id))
             .contextMenu {
-                if !selecting { pdfCardMenu(file) }
+                StableControl(key: ComicContextMenuState(owner: ObjectIdentifier(store), account: store.account, comic: file.comic, reference: file.id + file.title, flags: [selecting, library.arrangement.isMarked(file), library.isDisliked(file.id)])) {
+                    if !selecting { pdfCardMenu(file).labelStyle(MonochromeControlLabelStyle()) }
+                }.equatable()
             }
             .popover(isPresented: deletionBinding(for: file.id), attachmentAnchor: .rect(.bounds), arrowEdge: nil) {
                 deletionContent
@@ -600,36 +580,19 @@ struct PDFLibraryView: View {
     }
 
     @ViewBuilder private func pdfCardMenu(_ file: LocalPDF) -> some View {
-        if library.arrangement.categorizes {
-            let favorite = library.arrangement.favorites.contains(file.comicKey)
-            Button {
-                updateArrangement {
-                    if favorite { $0.favorites.remove(file.comicKey) }
-                    else { $0.favorites.insert(file.comicKey) }
-                }
-            } label: { Label(favorite ? "取消收藏" : "收藏", systemImage: favorite ? "star.slash" : "star") }
-        } else {
-            let pinned = library.arrangement.pinned.contains(file.id)
-            Button {
-                updateArrangement {
-                    if pinned { $0.pinned.remove(file.id) }
-                    else { $0.pinned.insert(file.id) }
-                }
-            } label: { Label(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin") }
-        }
-        ShareLink(item: SharedPDF(url: file.url), preview: SharePreview(file.title)) {
-            Label("分享", systemImage: "square.and.arrow.up")
-        }
+        let marked = library.arrangement.isMarked(file)
+        Button {
+            updateArrangement { $0.setMarked(!marked, file: file, files: library.files) }
+        } label: { Label(marked ? "取消置顶" : "置顶", systemImage: marked ? "pin.slash" : "pin") }
+        AppButton("分享", systemImage: "square.and.arrow.up") { presentShare([file]) }
         Button { sheet = .details(file) } label: { Label("详细信息", systemImage: "info.circle") }
         AppButton("查看作者信息", systemImage: "person.crop.circle") {
             onAuthor(file.platform.flatMap { platform in
                 file.comicID.isEmpty ? nil : Comic(id: file.comicID, title: file.title, platform: platform)
             })
         }
-        Button { toggleDislike(file) } label: {
-            Label(library.isDisliked(file.id) ? "取消不喜欢" : "不喜欢该漫画",
-                  systemImage: library.isDisliked(file.id) ? "arrow.uturn.backward" : "hand.thumbsdown")
-        }
+        Button { addToBlacklist(file) } label: { Label("拉入黑名单", systemImage: "nosign") }
+            .disabled(library.isDisliked(file.id))
         Button(role: .destructive) { deletion = PDFDeletionRequest(files: [file]) } label: {
             Label("删除源文件", systemImage: "trash")
         }
@@ -662,19 +625,23 @@ struct PDFLibraryView: View {
         }
     }
 
-    private func toggleDislike(_ file: LocalPDF) {
-        if library.isDisliked(file.id) {
-            do { try library.restore(file.id) } catch { actionFailure = error.localizedDescription }
-        } else {
-            busy.insert(file.id)
-            Task { @MainActor in
-                defer { busy.remove(file.id) }
-                do { try await dislike(file) } catch { actionFailure = error.localizedDescription }
-            }
+    private func presentShare(_ selected: [LocalPDF]) {
+        guard case nil = sheet else { return }
+        guard !selected.isEmpty, selected.allSatisfy({ FileManager.default.fileExists(atPath: $0.url.path) }) else {
+            actionFailure = "源 PDF 已不存在，请刷新后重试。"
+            return
         }
+        deletion = nil
+        sheet = .share(PDFShareRequest(urls: selected.map(\.url)))
     }
-    private func dislike(_ file: LocalPDF) async throws {
-        try library.dislike(file, cover: await cover(file))
+
+    private func addToBlacklist(_ file: LocalPDF) {
+        busy.insert(file.id)
+        Task { @MainActor in
+            defer { busy.remove(file.id) }
+            do { try store.addPDFToBlacklist(file, cover: await cover(file)) }
+            catch { actionFailure = error.localizedDescription }
+        }
     }
     private func cover(_ file: LocalPDF) async -> Data? {
         let image = try? await LocalPDFLoader.image(url: file.url, page: 0, width: 180)
@@ -735,29 +702,6 @@ struct PDFLibraryView: View {
     }
 }
 
-private struct PDFCategoryReveal: Layout {
-    var progress: CGFloat
-
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard progress > 0, let content = subviews.first else {
-            return CGSize(width: proposal.width ?? 0, height: 0)
-        }
-        let size = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
-        return CGSize(width: proposal.width ?? size.width, height: size.height * min(progress, 1))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard bounds.height > 0, let content = subviews.first else { return }
-        content.place(at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top,
-                      proposal: ProposedViewSize(width: bounds.width, height: nil))
-    }
-}
-
 private struct PDFCoverDetails: View {
     let file: LocalPDF
     @Environment(\.dismiss) private var dismiss
@@ -784,39 +728,6 @@ private struct PDFCoverDetails: View {
             }.navigationTitle("封面详情").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Text("完成").foregroundStyle(.primary) }.tint(.primary) } }
         }
-    }
-}
-
-struct PDFExclusionsSection: View {
-    @ObservedObject var library: LocalPDFLibraryState
-    @State private var failure: String?
-    var body: some View {
-        Section {
-            ForEach(library.exclusions) { record in
-                HStack(spacing: 12) {
-                    Group {
-                        if let data = record.cover, let image = UIImage(data: data) { Image(uiImage: image).resizable().scaledToFit() }
-                        else { Image(systemName: "doc.richtext").foregroundStyle(.secondary) }
-                    }.frame(width: 48, height: 68).clipShape(RoundedRectangle(cornerRadius: 8)).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(record.title).font(.subheadline.weight(.medium))
-                        HStack {
-                            Text(record.reference).font(.caption).foregroundStyle(.secondary)
-                            Spacer()
-                            Image(systemName: "hand.thumbsdown").foregroundStyle(.primary).accessibilityLabel("不喜欢")
-                            Button("取消排除") {
-                                do { try library.restore(record.id) } catch { failure = error.localizedDescription }
-                            }.font(.caption).buttonStyle(.borderless).accessibilityIdentifier("restorePDF-" + record.id)
-                        }
-                    }
-                }.padding(.vertical, 4)
-            }
-        } header: { Text("PDF 预览 · 不喜欢 · \(library.exclusions.count)") } footer: {
-            Text("PDF 名单保存在本机。取消排除后，仍存在的源 PDF 会重新显示；已删除的源文件不会恢复。")
-        }
-        .alert("操作未完成", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-            Button("好", role: .cancel) { failure = nil }
-        } message: { Text(failure ?? "") }
     }
 }
 
@@ -882,5 +793,17 @@ private struct PDFPageImage: View {
                 image = rendered
             } catch is CancellationError { } catch { failure = error.localizedDescription }
         }.onDisappear { image = nil }
+    }
+}
+
+private struct PDFSelectionControlStyle: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+                .tint(.primary)
+        } else {
+            content.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
+                .tint(.primary)
+        }
     }
 }

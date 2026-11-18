@@ -39,11 +39,22 @@ struct PDFShelfArrangement: Codable, Equatable, Sendable {
     var pinned = Set<String>()
     var favorites = Set<String>()
 
+    func isMarked(_ file: LocalPDF) -> Bool { favorites.contains(file.comicKey) || pinned.contains(file.id) }
+    func markedKeys(in files: [LocalPDF]) -> Set<String> {
+        favorites.union(files.filter { pinned.contains($0.id) }.map(\.comicKey))
+    }
+    mutating func setMarked(_ marked: Bool, file: LocalPDF, files: [LocalPDF]) {
+        pinned.subtract(files.filter { $0.comicKey == file.comicKey }.map(\.id))
+        pinned.remove(file.id)
+        if marked { favorites.insert(file.comicKey) } else { favorites.remove(file.comicKey) }
+    }
+
     func categories(for files: [LocalPDF]) -> [PDFCategory] {
+        let favorites = markedKeys(in: files)
         var seen = Set<String>()
         let unique = files.filter { seen.insert($0.comicKey).inserted }
         let favoriteFiles = unique.filter { favorites.contains($0.comicKey) }
-        var groups = [PDFCategory(id: "favorites", title: "收藏", files: favoriteFiles)]
+        var groups = [PDFCategory(id: "favorites", title: "置顶", files: favoriteFiles)]
         var candidates: [String: [LocalPDF]] = [:]
         var names: [String: String] = [:]
         for file in unique where !favorites.contains(file.comicKey) {
@@ -71,7 +82,7 @@ struct PDFShelfArrangement: Codable, Equatable, Sendable {
         return groups
     }
 
-    private static func isCategoryTag(_ key: String) -> Bool {
+    static func isCategoryTag(_ key: String) -> Bool {
         guard key.contains(where: { $0.isLetter }) else { return false }
         let generic: Set<String> = ["汉化", "中文", "中国翻译", "日文", "英文", "完结", "连载", "无标签", "无", "其他", "未分类", "收藏"]
         guard !generic.contains(key) else { return false }
@@ -111,7 +122,7 @@ struct PDFCategoryIndex: Codable, Sendable {
         var result = groups.compactMap { group -> PDFCategory? in
             let members = byGroup.removeValue(forKey: group.id) ?? []
             guard group.id == "favorites" || !members.isEmpty else { return nil }
-            return PDFCategory(id: group.id, title: group.title, files: members)
+            return PDFCategory(id: group.id, title: group.id == "favorites" ? "置顶" : group.title, files: members)
         }
         if let others = byGroup["other"], !others.isEmpty {
             result.append(PDFCategory(id: "other", title: "未分类", files: others))
@@ -127,6 +138,16 @@ final class LocalPDFLibraryState: ObservableObject {
     @Published private(set) var categoryIndex: PDFCategoryIndex?
     @Published private(set) var files: [LocalPDF] = []
     @Published private(set) var hasScannedFiles = false
+    @Published var expandedCategories = Set<String>()
+    private var categoryInteractionAfter = Date.distantPast
+
+    @discardableResult func toggleCategory(_ id: String, now: Date = .now) -> Bool {
+        guard now >= categoryInteractionAfter else { return false }
+        categoryInteractionAfter = now.addingTimeInterval(0.45)
+        if expandedCategories.contains(id) { expandedCategories.remove(id) }
+        else { expandedCategories.insert(id) }
+        return true
+    }
     let documents: URL
     private let persistenceURL: URL?
     private var hiddenAtLaunch = Set<String>()
@@ -163,12 +184,17 @@ final class LocalPDFLibraryState: ObservableObject {
     }
 
     func updateFiles(_ files: [LocalPDF]) {
+        let migrated = arrangement.markedKeys(in: files)
+        let resolved = Set(files.map(\.id)).intersection(arrangement.pinned)
+        if !resolved.isEmpty {
+            try? updateArrangement { $0.favorites = migrated; $0.pinned.subtract(resolved) }
+        }
         if self.files != files { self.files = files }
         if !hasScannedFiles { hasScannedFiles = true }
     }
 
     func prepareCategories(for files: [LocalPDF]) async {
-        let favorites = arrangement.favorites
+        let favorites = arrangement.markedKeys(in: files)
         let task = Task.detached(priority: .utility) {
             var tags = [String: Set<String>]()
             for file in files { tags[file.comicKey, default: []].formUnion(file.tags) }
@@ -189,7 +215,7 @@ final class LocalPDFLibraryState: ObservableObject {
             return PDFCategoryIndex(input: input, categories: arrangement.categories(for: source))
         }
         let index = await rebuild.value
-        guard !Task.isCancelled, arrangement.favorites == favorites else { return }
+        guard !Task.isCancelled, arrangement.markedKeys(in: files) == favorites else { return }
         categoryIndex = index
         if let url = categoryIndexURL, let data = try? JSONEncoder().encode(index) {
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -216,6 +242,12 @@ final class LocalPDFLibraryState: ObservableObject {
         guard !isDisliked(file.id) else { return }
         let record = LocalPDFExclusion(filename: file.id, title: file.title, reference: file.reference, tags: file.tags, cover: cover)
         try save(exclusions + [record])
+    }
+
+    func block(_ file: LocalPDF, cover: Data?) throws {
+        try dislike(file, cover: cover)
+        hiddenAtLaunch.insert(file.id)
+        objectWillChange.send()
     }
 
     func restore(_ filename: String) throws {

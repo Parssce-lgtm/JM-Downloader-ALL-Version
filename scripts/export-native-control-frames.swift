@@ -23,11 +23,12 @@ var written = 0
 for match in regex.matches(in: log, range: NSRange(log.startIndex..., in: log)) {
     func field(_ index: Int) -> String { String(log[Range(match.range(at: index), in: log)!]) }
     let name = field(1), timestamp = Double(field(2))!, duration = Int(field(3))!
-    for index in 0..<(duration * 4 + 4) {
-        let second = max(0, timestamp - start - 0.75 + Double(index) / 4)
+    let frameRate = name.hasPrefix("pdf-category") ? 30 : 4
+    for index in 0..<(duration * frameRate + frameRate) {
+        let second = max(0, timestamp - start - 0.75 + Double(index) / Double(frameRate))
         do {
             let full = try generator.copyCGImage(at: CMTime(seconds: second, preferredTimescale: 600), actualTime: nil)
-            let image = name.hasPrefix("pdf") ? full : (full.cropping(to: CGRect(x: 0, y: 0, width: CGFloat(full.width), height: CGFloat(min(full.height, 780)))) ?? full)
+            let image = (name.hasPrefix("pdf") || name.hasPrefix("searching")) ? full : (full.cropping(to: CGRect(x: 0, y: 0, width: CGFloat(full.width), height: CGFloat(min(full.height, 780)))) ?? full)
             let url = output.appendingPathComponent(String(format: "%@-%03d.png", name, index))
             if let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) {
                 CGImageDestinationAddImage(destination, image, nil)

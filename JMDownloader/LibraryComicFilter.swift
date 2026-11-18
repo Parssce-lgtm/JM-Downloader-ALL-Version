@@ -19,10 +19,14 @@ struct LibraryComicFilter: Equatable {
         return comics.filter { comic in
             let key = DownloadCatalog.key(comic)
             let hideDownloaded = recommendations && hideDownloadedInThumbnails && downloaded.contains(key)
-            if isSearch { return !hideDownloaded }
+            if isSearch {
+                return !hideDownloaded && !excluded.contains(key) && !hidden.contains(key)
+                    && !RecommendationRanking.blocked(comic, blacklist: tagBlacklist)
+                    && !titleBlacklist.contains { ComicSearchQuery.normalizedTag(comic.title).contains(ComicSearchQuery.normalizedTag($0)) }
+            }
             if recommendations {
                 guard !hideDownloaded, !RecommendationRanking.blocked(comic, blacklist: tagBlacklist),
-                      !titleBlacklist.contains(where: { RecommendationRanking.normalized(comic.title).contains($0) }),
+                      !titleBlacklist.contains(where: { ComicSearchQuery.normalizedTag(comic.title).contains(ComicSearchQuery.normalizedTag($0)) }),
                       !excluded.contains(key) || pendingDislikes.contains(key) else { return false }
                 return showDownloaded || !downloaded.contains(key)
             }

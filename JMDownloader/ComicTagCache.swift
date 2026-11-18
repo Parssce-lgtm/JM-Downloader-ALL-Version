@@ -108,6 +108,7 @@ struct ComicSearchState {
     var query: ComicSearchQuery?
     var results: [Comic] = []
     var searching = false
+    var startedAt: Date?
     var page = 0
     var hasMore = false
     var consecutiveEmptyBatches = 0

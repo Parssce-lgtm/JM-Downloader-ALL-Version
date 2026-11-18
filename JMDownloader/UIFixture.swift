@@ -8,6 +8,25 @@ extension AppStore {
         preferences.tagBlacklist = "AI"
         if ProcessInfo.processInfo.arguments.contains("--light-fixture") { preferences.appearance = "浅色" }
         if ProcessInfo.processInfo.arguments.contains("--dark-fixture") { preferences.appearance = "深色" }
+        if ProcessInfo.processInfo.arguments.contains("--pdf-category-fixture") {
+            preferences.thumbnailPreviewEnabled = true
+            try? pdfLibrary.updateArrangement { $0.categorizes = true }
+            try? FileManager.default.createDirectory(at: DiskStore.documents, withIntermediateDirectories: true)
+            for index in 1...17 {
+                let title = String(format: "展开检查 %02d", index)
+                let url = DiskStore.documents.appendingPathComponent("\(title) [JMComic \(94000 + index)].pdf")
+                var bounds = CGRect(x: 0, y: 0, width: 240, height: 360)
+                let metadata: [CFString: Any] = [kCGPDFContextTitle: title, kCGPDFContextKeywords: index <= 15 ? ["展开检查"] : []]
+                if let writer = CGContext(url as CFURL, mediaBox: &bounds, metadata as CFDictionary) {
+                    writer.beginPDFPage(nil)
+                    writer.setFillColor([UIColor.systemPink, .systemGreen, .systemOrange][index % 3].cgColor)
+                    writer.fill(bounds)
+                    writer.setFillColor(UIColor.white.cgColor)
+                    writer.fill(CGRect(x: 30, y: 30, width: 180, height: 40))
+                    writer.endPDFPage(); writer.closePDF()
+                }
+            }
+        }
         if ProcessInfo.processInfo.arguments.contains("--pdf-menu-fixture") {
             if ProcessInfo.processInfo.arguments.contains("--reset-pdf-menu-fixture") {
                 try? FileManager.default.createDirectory(at: DiskStore.documents, withIntermediateDirectories: true)
@@ -62,6 +81,12 @@ extension AppStore {
             comics += (4...75).map { Comic(id: "\(10000 + $0)", title: "列表漫画 \($0)", folders: ["默认收藏"]) }
         }
         libraries[account] = Library(favorites: comics)
+        if ProcessInfo.processInfo.arguments.contains("--legacy-blacklist-fixture") {
+            libraries[account]?.excluded = [comics[0]]
+            libraries[account]?.hiddenComicKeys = [DownloadCatalog.key(comics[0]), DownloadCatalog.key(comics[2])]
+            libraries[account]?.hiddenComics = [comics[2]]
+            libraries[account]?.dislikedComicKeys = [DownloadCatalog.key(comics[0])]
+        }
         if ProcessInfo.processInfo.arguments.contains("--favorite-loading-fixture") { libraries[account]?.favorites = [] }
         jobs = [DownloadJob(owner: account, comic: comics[0], state: .completed),
                 DownloadJob(owner: account, comic: comics[2], state: .paused),
@@ -117,6 +142,10 @@ private actor FixtureAPI: ComicAPI {
     }
     func search(_ query: String, page: Int) async throws -> [Comic] {
         guard page == 1 else { return [] }
+        if ProcessInfo.processInfo.arguments.contains("--slow-search-fixture") {
+            try await Task.sleep(for: .seconds(40))
+            return [Comic(id: "30001", title: "slow 漫画", tagsVerified: true)]
+        }
         let rows = [Comic(id: "20001", title: "主动搜索的 AI 漫画", tags: ["AI绘图", "剧情"], tagsVerified: true),
                     Comic(id: "20002", title: "仅含一个标签的漫画", tags: ["AI绘图扩展", "校园"], tagsVerified: true),
                     Comic(id: "10001", title: "已保存的漫画")]

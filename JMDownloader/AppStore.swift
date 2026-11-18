@@ -45,6 +45,7 @@ final class AppStore: ObservableObject {
     }
     @Published var favoriteLoad = LibraryLoadProgress(stage: "准备加载")
     @Published var recommendationLoad = LibraryLoadProgress(stage: "准备加载")
+    private(set) var recommendationStartedAt: Date?
     var searchLoad: LibraryLoadProgress {
         get { searchState().load }
         set { searches[.general, default: ComicSearchState()].load = newValue }
@@ -150,7 +151,12 @@ final class AppStore: ObservableObject {
         persist()
     }
     func isAutomaticExcluded(_ comic: Comic, owner: String? = nil) -> Bool {
-        libraries[owner ?? account]?.excluded.contains { $0.id == comic.id && $0.source == comic.source } == true
+        let library = libraries[owner ?? account]
+        let key = DownloadCatalog.key(comic)
+        return library?.excluded.contains { DownloadCatalog.key($0) == key } == true
+            || library?.hiddenComicKeys?.contains(key) == true
+            || library?.dislikedComicKeys?.contains(key) == true
+            || pdfLibrary.exclusions.contains { $0.blacklistKey == key }
     }
     var connected: Bool { clients[account] != nil }
     func accountForComics(on source: ComicPlatform) -> String? {
@@ -212,7 +218,7 @@ final class AppStore: ObservableObject {
         #endif
         scanDownloadDirectory()
         engine.connect(self)
-        if connected { refreshFavorites(silently: true); loadRecommendations(silently: true); return }
+        if connected { resumeLibrary(); return }
         if preferences.remember, !savedAccount.isEmpty, let password = SecureStore.password(for: savedAccount) {
             preferences.selectedPlatform = ComicPlatform.ofAccount(savedAccount)
             let username = ComicPlatform.username(savedAccount)
@@ -396,8 +402,9 @@ final class AppStore: ObservableObject {
             else { SecureStore.remove(key); SessionVault.remove(key) }
             accounts = SecureStore.accounts()
             persist(); log("已登录 \(target.label)：\(username)")
-            engine.pump(); refreshFavorites(silently: silently)
-            loadRecommendations(silently: true)
+            engine.pump()
+            if silently { resumeLibrary() }
+            else { refreshFavorites(silently: false); loadRecommendations(silently: true) }
         } catch { if silently { log(Self.friendly(error)) } else { report(error) } }
     }
     func switchPlatform(_ value: ComicPlatform) {
@@ -412,7 +419,7 @@ final class AppStore: ObservableObject {
         preferences.selectedPlatform = value
         account = activeAccounts[value] ?? ""
         persist()
-        if connected { refreshFavorites(silently: true); loadRecommendations(silently: true); return }
+        if connected { resumeLibrary(); return }
         if preferences.remember, let key = accounts.first(where: { ComicPlatform.ofAccount($0) == value }),
            let password = SecureStore.password(for: key) {
             Task { await login(username: ComicPlatform.username(key), password: password, platform: value) }
@@ -431,6 +438,28 @@ final class AppStore: ObservableObject {
         favoriteLoad = .init(stage: "准备加载"); recommendationLoad = .init(stage: "准备加载"); searchLoad = .init(stage: "准备搜索")
         persist()
     }
+    // Keep a useful snapshot across launches, including a successfully empty library.
+    // Pull-to-refresh still always fetches; automatic refresh is limited to once per six hours.
+    func resumeLibrary(now: Date = Date()) {
+        guard connected else { return }
+        var cached = libraries[account] ?? Library()
+        if cached.favoritesLoadedAt == nil, !cached.favorites.isEmpty { cached.favoritesLoadedAt = now }
+        if cached.recommendationsLoadedAt == nil, cached.cachedRecommendations != nil { cached.recommendationsLoadedAt = now }
+        libraries[account] = cached
+        persist()
+        let freshFavorites = cached.favoritesLoadedAt.map { now.timeIntervalSince($0) < 6 * 3600 } ?? false
+        guard freshFavorites else {
+            refreshFavorites(silently: true); loadRecommendations(silently: true); return
+        }
+        favoriteLoad = .init(stage: "收藏加载完成，共 \(cached.favorites.count) 部", fraction: 1)
+        let freshRecommendations = cached.recommendationsLoadedAt.map { now.timeIntervalSince($0) < 6 * 3600 } ?? false
+        if freshRecommendations, cached.cachedRecommendationOrder == recommendationSort,
+           let comics = cached.cachedRecommendations {
+            recommendations = visibleRecommendations(comics)
+            recommendationLoad = .init(stage: "推荐加载完成，共 \(recommendations.count) 部", fraction: 1)
+        } else { loadRecommendations(silently: true) }
+    }
+
     func refreshFavorites(silently: Bool = false) {
         guard !refreshing, let api = clients[account] else { if !connected { alert = "请先在账号设置中登录。" }; return }
         // Invalidate a ranking already using old favorites. Its replacement waits
@@ -453,6 +482,7 @@ final class AppStore: ObservableObject {
                 try Task.checkCancellation()
                 guard stamp == generation else { return }
                 libraries[owner, default: Library()].favorites = comics
+                libraries[owner]?.favoritesLoadedAt = Date()
                 favoriteLoad = .init(stage: "收藏加载完成，共 \(comics.count) 部", fraction: 1)
                 persist()
                 if !recommending { loadRecommendations(silently: true) }
@@ -486,6 +516,7 @@ final class AppStore: ObservableObject {
         let order = recommendationSort
         let preferredTags: [String] = []
         let blacklist = tagBlacklist
+        recommendationStartedAt = Date()
         recommending = true; recommendationFailure = nil; recommendationFailureKind = nil
         recommendationLoad = .init(stage: refreshing ? "等待收藏刷新" : "准备推荐")
         lastRecommendationProgress = .distantPast
@@ -521,7 +552,7 @@ final class AppStore: ObservableObject {
                 if stamp == generation && requestID == recommendationID {
                     let visible = visibleRecommendations(comics)
                     recommendationLoad = .init(stage: "推荐加载完成，共 \(visible.count) 部", fraction: 1)
-                    recommendations = visible; libraries[owner]?.cachedRecommendations = comics; libraries[owner]?.cachedRecommendationOrder = order; persist()
+                    recommendations = visible; libraries[owner]?.cachedRecommendations = comics; libraries[owner]?.cachedRecommendationOrder = order; libraries[owner]?.recommendationsLoadedAt = Date(); persist()
                 }
             } catch is CancellationError { } catch { if stamp == generation && requestID == recommendationID {
                 recommendationFailure = recommendationLoad.stage + "：" + Self.friendly(error)
@@ -538,7 +569,7 @@ final class AppStore: ObservableObject {
         searchTasks[scope]?.cancel()
         let requestID = UUID(); searchIDs[scope] = requestID
         var state = previous.query == query ? previous : ComicSearchState()
-        state.query = query; state.searching = true; state.failure = nil; state.failureKind = nil
+        state.query = query; state.searching = true; state.startedAt = Date(); state.failure = nil; state.failureKind = nil
         state.load = .init(stage: "正在搜索")
         searches[scope] = state
         guard let api = clients[account] else {
@@ -552,6 +583,18 @@ final class AppStore: ObservableObject {
             } }
             do {
                 let batch: ComicSearchBatch
+                let cacheRevision = await ComicSearchCache.shared.revision
+                if scope == .recommendations, page == 1,
+                   let cached = await ComicSearchCache.shared.load(owner: owner, query: query) {
+                    try Task.checkCancellation()
+                    guard stamp == generation && requestID == searchIDs[scope] else { return }
+                    var restored = ComicSearchState()
+                    restored.query = query; restored.results = cached.comics; restored.page = cached.page
+                    restored.hasMore = cached.hasMore; restored.consecutiveEmptyBatches = cached.emptyBatches
+                    restored.load = .init(stage: "搜索完成，共 \(cached.comics.count) 部", fraction: 1)
+                    searches[scope] = restored
+                    return
+                }
                 do { batch = try await LibraryLoadDeadline.run(seconds: 60) { try await api.searchBatch(query, page: page) } }
                 catch JMError.authenticationExpired {
                     let renewed = try await renewSession(owner)
@@ -568,6 +611,11 @@ final class AppStore: ObservableObject {
                 current.consecutiveEmptyBatches = unique.isEmpty ? (page == 1 ? 1 : current.consecutiveEmptyBatches + 1) : 0
                 current.load = .init(stage: "搜索完成，共 \(current.results.count) 部", fraction: 1)
                 searches[scope] = current
+                if scope == .recommendations {
+                    let record = ComicSearchCache.Record(label: value.trimmingCharacters(in: .whitespacesAndNewlines),
+                        comics: current.results, page: current.page, hasMore: current.hasMore, emptyBatches: current.consecutiveEmptyBatches)
+                    try? await ComicSearchCache.shared.save(owner: owner, query: query, record: record, expectedRevision: cacheRevision)
+                }
             } catch is CancellationError { } catch { if stamp == generation && requestID == searchIDs[scope] {
                 searches[scope]?.failure = Self.friendly(error); searches[scope]?.failureKind = .classify(error)
             } }
@@ -621,7 +669,7 @@ final class AppStore: ObservableObject {
         guard !account.isEmpty else { return }
         var list = excluded
         for comic in comics {
-            if !list.contains(where: { $0.id == comic.id }) { list.append(comic) }
+            if !list.contains(where: { DownloadCatalog.key($0) == DownloadCatalog.key(comic) }) { list.append(comic) }
         }
         libraries[account, default: Library()].excluded = list
         let keys = Set(comics.map(DownloadCatalog.key))
@@ -635,13 +683,16 @@ final class AppStore: ObservableObject {
             if job.state.isRunning { engine.pause(job.id, pumpAfter: false) }
         }
         if !disliked { recommendations.removeAll { keys.contains(DownloadCatalog.key($0)) } }
-        persist(); engine.pump(); log("已加入已排除的漫画")
+        persist(); engine.pump(); log("已拉入黑名单")
     }
     func restoreAutomatic(_ comic: Comic) {
         libraries[account]?.excluded.removeAll { DownloadCatalog.key($0) == DownloadCatalog.key(comic) }
         libraries[account]?.dislikedComicKeys?.remove(DownloadCatalog.key(comic))
         pendingDislikedComics.removeAll { DownloadCatalog.key($0) == DownloadCatalog.key(comic) }
         persist()
+    }
+    func restoreCachedRecommendationsAfterBlacklistChange() {
+        recommendations = visibleRecommendations(libraries[account]?.cachedRecommendations ?? recommendations)
     }
     func removeRestrictions(_ comic: Comic) {
         showFavorite(comic); restoreAutomatic(comic)

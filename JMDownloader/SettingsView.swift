@@ -19,7 +19,6 @@ struct SettingsView: View {
                 Section {
                     NavigationLink { AccountSettingsView(store: store, onSaved: { dismiss() }) } label: { SettingsLinkLabel(title: "账号设置", symbol: "person.crop.circle") }
                         .accessibilityIdentifier("accountSettings")
-                    NavigationLink { ComicSettingsView(store: store) } label: { SettingsLinkLabel(title: "已排除/隐藏", symbol: "books.vertical") }.accessibilityIdentifier("comicSettings")
                     NavigationLink { TagBlacklistView(store: store) } label: { SettingsLinkLabel(title: "黑名单", symbol: "nosign") }.accessibilityIdentifier("tagBlacklist")
                 }
                 Section {
@@ -31,13 +30,13 @@ struct SettingsView: View {
                         .accessibilityIdentifier("developerSettings")
                 }
                 Section("关于") {
-                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1.1.4"))")
+                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1.5.0"))")
                     LabeledContent("系统", value: AppAppearance.systemDescription)
                     NavigationLink("第三方许可") {
                         ScrollView {
                             Text(Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "jmcomic 2.7.7 · MIT License · Copyright (c) 2023 hect0x7")
                                 .font(.footnote).textSelection(.enabled).padding()
-                        }.navigationTitle("第三方许可")
+                        }.navigationTitle("第三方许可").navigationBarTitleDisplayMode(.inline)
                     }
                     Text("图片使用系统后台下载，不再创建灵动岛进度。PDF 与兼容下载会在系统允许的后台时间内继续；时间不足时保留进度，返回应用自动接续。强制退出会停止后台工作。")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -111,7 +110,8 @@ struct CacheSettingsView: View {
                 Text("返回应用时自动扫描默认目录及所选目录（含子文件夹）。识别本应用漫画编号及文件 App 的重名副本。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-        }.navigationTitle("缓存与下载目录").task { await store.updateCacheSize() }
+            SearchCacheSection()
+        }.navigationTitle("缓存与下载目录").navigationBarTitleDisplayMode(.inline).task { await store.updateCacheSize() }
             .onAppear { notice = ""; onlineNotice = "" }
     }
 }
@@ -257,49 +257,6 @@ struct AccountSettingsView: View {
     }
 }
 
-struct ComicSettingsView: View {
-    @ObservedObject var store: AppStore
-    @ObservedObject private var pdfLibrary: LocalPDFLibraryState
-    init(store: AppStore) { self.store = store; pdfLibrary = store.pdfLibrary }
-    var body: some View {
-        List {
-            Section {
-                ForEach(store.restrictedComics) { comic in
-                    HStack(spacing: 12) {
-                    CoverView(comic: comic, preferences: store.preferences).frame(width: 48, height: 68)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .accessibilityElement(children: .ignore).accessibilityHidden(false)
-                        .accessibilityLabel("封面缩略图 " + comic.title).accessibilityIdentifier("restrictedCover-" + comic.id)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(comic.title).font(.subheadline.weight(.medium))
-                        HStack {
-                            Text(comic.reference).font(.caption).foregroundStyle(.secondary)
-                            Spacer()
-                            if store.isHiddenFavorite(comic) {
-                                Image(systemName: "eye.slash").foregroundStyle(.primary)
-                                    .accessibilityLabel("已隐藏").accessibilityIdentifier("hiddenReason-" + comic.id)
-                            }
-                            if store.isDisliked(comic) {
-                                Image(systemName: "hand.thumbsdown").foregroundStyle(.primary)
-                                    .accessibilityLabel("不喜欢").accessibilityIdentifier("dislikedReason-" + comic.id)
-                            }
-                            Button("取消排除") { store.removeRestrictions(comic) }.font(.caption)
-                                .buttonStyle(.borderless)
-                                .accessibilityIdentifier("restoreRestricted-" + comic.id)
-                        }
-                    }
-                    }.padding(.vertical, 4)
-                }
-            } header: { Text("已排除/隐藏 · \(store.restrictedComics.count)") } footer: {
-                Text("名单按账号保存。小眼睛表示收藏中已隐藏，倒赞表示不喜欢；已排除的漫画不会自动下载。取消排除会同时解除该漫画的排除和隐藏。封面仅作缩略预览。")
-            }
-            if !pdfLibrary.exclusions.isEmpty { PDFExclusionsSection(library: pdfLibrary) }
-        }.overlay { if store.restrictedComics.isEmpty && pdfLibrary.exclusions.isEmpty { AppEmptyView("暂无排除或隐藏漫画", systemImage: "eye.slash", description: Text("可隐藏收藏漫画，或在推荐、PDF 预览中选择不喜欢")) } }
-            .navigationTitle("已排除/隐藏").navigationBarTitleDisplayMode(.inline).tint(.primary)
-    }
-}
-
-
 struct TagBlacklistView: View {
     @ObservedObject var store: AppStore
     @Environment(\.dismiss) private var dismiss
@@ -310,15 +267,16 @@ struct TagBlacklistView: View {
             Section("标签黑名单") {
                 TextField("例如：AI绘图, 血腥", text: $draft, axis: .vertical)
                     .lineLimit(2...5)
-                Text("多个标签用逗号分隔，支持模糊匹配；包含这些标签的推荐作品会自动隐藏。")
+                Text("多个标签用逗号分隔，支持模糊匹配；推荐及搜索结果中包含这些标签的作品都会隐藏。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("漫画名黑名单") {
                 TextField("例如：侦探", text: $titleDraft, axis: .vertical).lineLimit(2...5).accessibilityIdentifier("titleBlacklistField")
-                Text("多个关键词用逗号或换行分隔，支持模糊匹配。例如填写“侦探”，即可屏蔽标题含“名侦探”的推荐。主动搜索仍可找到这些作品。")
+                Text("多个关键词用逗号或换行分隔，支持模糊匹配。例如填写“侦探”，即可在推荐及搜索结果中隐藏标题含“名侦探”的作品。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-        }.navigationTitle("黑名单").toolbar { ToolbarItem(placement: .confirmationAction) { Button("保存") {
+            BlacklistComicsSection(store: store)
+        }.navigationTitle("黑名单").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("保存") {
             var value = store.preferences; value.tagBlacklist = draft; value.titleBlacklist = titleDraft
             if store.savePreferences(value) { dismiss() }
         } } }.onAppear { draft = store.preferences.tagBlacklist ?? ""; titleDraft = store.preferences.titleBlacklist ?? "" }.tint(.primary)

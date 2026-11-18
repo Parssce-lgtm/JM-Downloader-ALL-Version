@@ -331,6 +331,13 @@ actor PicaAPI: ComicAPI {
         await tagCache.store(tags, for: comic)
         return full
     }
+    func downloadMetadata(for item: Comic) async throws -> Comic {
+        let data = try await request("comics/\(try Self.comicID(item.id))")
+        guard let row = data["comic"] as? [String: Any] else { throw JMError.message("漫画信息不完整，请重试。") }
+        let full = try comic(row)
+        guard full.id == item.id else { throw JMError.message("漫画信息不匹配，请重试。") }
+        return full
+    }
     func manifest(for comic: Comic) async throws -> [PageAsset] {
         let id = try Self.comicID(comic.id)
         let chapters = try await paginated("comics/\(id)/eps?page={page}", key: "eps")

@@ -63,6 +63,19 @@ extension EnvironmentValues {
     }
 }
 
+// Explicit icon styling also covers labels exported into native context menus.
+struct MonochromeControlLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Label {
+            configuration.title
+        } icon: {
+            configuration.icon
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(Color(uiColor: .label))
+        }.labelStyle(.titleAndIcon)
+    }
+}
+
 struct AppButton: View {
     let title: String
     let systemImage: String
@@ -71,7 +84,7 @@ struct AppButton: View {
     init(_ title: String, systemImage: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
         self.title = title; self.systemImage = systemImage; self.role = role; self.action = action
     }
-    var body: some View { Button(role: role, action: action) { Label(title, systemImage: systemImage) } }
+    var body: some View { Button(role: role, action: action) { Label(title, systemImage: systemImage).labelStyle(MonochromeControlLabelStyle()) } }
 }
 
 struct AppEmptyView: View {

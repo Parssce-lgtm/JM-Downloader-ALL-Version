@@ -1,7 +1,7 @@
 import XCTest
 
 final class PDFLibraryMenuTests: XCTestCase {
-    @MainActor func testDetailsDislikeUndoRelaunchAndBothDeletionActions() {
+    @MainActor func testDetailsBlacklistRelaunchAndBothDeletionActions() {
         let app = XCUIApplication()
         let base = ["--ui-fixture-v120", "--pdf-menu-fixture", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launchArguments = base + ["--reset-pdf-menu-fixture"]
@@ -20,15 +20,8 @@ final class PDFLibraryMenuTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["JMComic 91001"].exists)
         capture(app, "pdf-cover-details")
         app.buttons["完成"].tap()
-        kept.press(forDuration: 0.8); app.buttons["不喜欢该漫画"].tap()
-        let disliked = NSPredicate(format: "value == %@", "不喜欢")
-        expectation(for: disliked, evaluatedWith: kept); waitForExpectations(timeout: 10)
-        capture(app, "pdf-disliked-dimmed")
-        kept.press(forDuration: 0.8)
-        XCTAssertTrue(app.buttons["取消不喜欢"].waitForExistence(timeout: 5)); app.buttons["取消不喜欢"].tap()
-        XCTAssertNotEqual(kept.value as? String, "不喜欢")
-        kept.press(forDuration: 0.8); app.buttons["不喜欢该漫画"].tap()
-        expectation(for: disliked, evaluatedWith: kept); waitForExpectations(timeout: 10)
+        kept.press(forDuration: 0.8); app.buttons["拉入黑名单"].tap()
+        XCTAssertTrue(kept.waitForDisappearance(timeout: 5))
 
         let removed = app.buttons["localPDF-" + deleteName]
         removed.press(forDuration: 0.8)
@@ -69,15 +62,16 @@ final class PDFLibraryMenuTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["这里还没有 PDF"].waitForExistence(timeout: 10) || !kept.exists)
         XCTAssertFalse(kept.exists); XCTAssertFalse(removed.exists); XCTAssertFalse(combined.exists)
         app.buttons["settings"].tap()
-        let settings = app.buttons["comicSettings"]
+        let settings = app.buttons["tagBlacklist"]
         XCTAssertTrue(settings.waitForExistence(timeout: 5)); settings.tap()
-        let restoreKept = app.buttons["restorePDF-" + keptName]
+        app.descendants(matching: .any)["blacklistToggle"].firstMatch.tap()
+        let restoreKept = app.buttons["removeBlacklist-jmcomic:91001"]
         XCTAssertTrue(restoreKept.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["restorePDF-" + combinedName].exists)
-        XCTAssertFalse(app.buttons["restorePDF-" + deleteName].exists)
+        XCTAssertFalse(app.buttons["removeBlacklist-jmcomic:91003"].exists)
+        XCTAssertFalse(app.buttons["removeBlacklist-jmcomic:91002"].exists)
         capture(app, "pdf-excluded-after-relaunch")
         restoreKept.tap()
-        app.navigationBars["已排除/隐藏"].buttons.firstMatch.tap()
+        app.navigationBars["黑名单"].buttons.firstMatch.tap()
         app.buttons["完成"].tap()
         XCTAssertTrue(kept.waitForExistence(timeout: 10))
         XCTAssertFalse(removed.exists); XCTAssertFalse(combined.exists)

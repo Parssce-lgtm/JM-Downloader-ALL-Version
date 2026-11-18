@@ -89,7 +89,7 @@ struct ComicAuthorView: View {
         ), presenting: excludedDownload) { work in
             Button("确认") { download(work, confirmed: true) }
         } message: { _ in
-            Text("该漫画已被排除")
+            Text("该漫画在黑名单中")
         }
     }
 
@@ -122,16 +122,20 @@ struct ComicAuthorView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(work.title)
             .contextMenu {
-                AppButton("详细信息", systemImage: "info.circle") { detailComic = work }
-                AppButton("下载", systemImage: "arrow.down") { download(work) }
-                    .disabled(job?.state.isRunning == true || store.isDownloaded(work) || store.scanningDownloads)
-                AppButton("在线预览", systemImage: "book") { onlineComic = work }
+                StableControl(key: ComicContextMenuState(owner: ObjectIdentifier(store), account: store.account, comic: work, reference: "author", flags: [job?.state.isRunning == true, store.isDownloaded(work), store.scanningDownloads, store.isComicBlacklisted(work)])) {
+                    AppButton("详细信息", systemImage: "info.circle") { detailComic = work }
+                    AppButton("下载", systemImage: "arrow.down") { download(work) }
+                        .disabled(job?.state.isRunning == true || store.isDownloaded(work) || store.scanningDownloads)
+                    AppButton("在线预览", systemImage: "book") { onlineComic = work }
+                    AppButton("拉入黑名单", systemImage: "nosign") { store.addToBlacklist([work]) }
+                        .disabled(store.isComicBlacklisted(work))
+                }.equatable()
             }
 
             if thumbnails, let job, job.state != .deleted {
                 if job.state == .completed {
                     Image(systemName: "checkmark").font(.caption.weight(.semibold))
-                        .foregroundStyle(.green).frame(width: 30, height: 30)
+                        .foregroundStyle(.primary).frame(width: 30, height: 30)
                         .background(.regularMaterial, in: Circle()).padding(10)
                         .accessibilityLabel("已完成")
                 } else {

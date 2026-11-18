@@ -72,11 +72,28 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
                     }
                 }
                 do {
+                    var source = job.comic
+                    if source.needsDownloadMetadata == true {
+                        do { source = try await api.downloadMetadata(for: source) }
+                        catch JMError.authenticationExpired {
+                            let renewed = try await store.renewSession(job.owner)
+                            source = try await renewed.downloadMetadata(for: source)
+                        }
+                        try Task.checkCancellation()
+                        guard store.jobs.first(where: { $0.id == job.id })?.state == .preparing else { return }
+                        source.needsDownloadMetadata = nil
+                        store.change(job.id) { $0.comic = source }
+                        if store.isBlocked(source) || store.isAutomaticExcluded(source, owner: job.owner) {
+                            self?.pause(job.id, pumpAfter: false)
+                            store.change(job.id) { $0.message = "漫画已被黑名单过滤" }
+                            return
+                        }
+                    }
                     let pages: [PageAsset]
-                    do { pages = try await api.manifest(for: job.comic) }
+                    do { pages = try await api.manifest(for: source) }
                     catch JMError.authenticationExpired {
                         let renewed = try await store.renewSession(job.owner)
-                        pages = try await renewed.manifest(for: job.comic)
+                        pages = try await renewed.manifest(for: source)
                     }
                     try Task.checkCancellation()
                     guard !pages.isEmpty else { throw JMError.message("没有可下载的图片，任务已停止，请稍后重试。") }

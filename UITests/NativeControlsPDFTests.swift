@@ -2,6 +2,53 @@ import XCTest
 import UIKit
 
 final class NativeControlsPDFTests: XCTestCase {
+    @MainActor func testTabScrubbingSurvivesProgressUpdatesAndPageSwipes() {
+        for dark in [false, true] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--ui-fixture-v120", "--long-library-fixture", "--progress-stress-fixture",
+                                   dark ? "--dark-fixture" : "--light-fixture",
+                                   "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+            app.launch()
+            let tabs = app.segmentedControls["libraryTabs"]
+            XCTAssertTrue(tabs.waitForExistence(timeout: 15))
+            let originalFrame = tabs.frame
+            XCTAssertTrue(tabs.buttons["漫画收藏"].isSelected)
+            let name = dark ? "scrub-dark" : "scrub-light"
+            capture(app, name + "-start")
+            let selected = tabs.buttons["漫画收藏"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let downloads = tabs.buttons["下载任务"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            print("CONTROL_CAPTURE \(name)-selected \(Date().timeIntervalSince1970) 7")
+            selected.press(forDuration: 0.3, thenDragTo: downloads, withVelocity: .slow, thenHoldForDuration: 2)
+            XCTAssertTrue(tabs.buttons["下载任务"].isSelected)
+            XCTAssertTrue(app.buttons["startAll"].waitForExistence(timeout: 5))
+
+            let unselected = tabs.buttons["PDF 预览"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let recommendations = tabs.buttons["漫画推荐"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            print("CONTROL_CAPTURE \(name)-full-width \(Date().timeIntervalSince1970) 8")
+            unselected.press(forDuration: 0.3, thenDragTo: recommendations, withVelocity: .slow, thenHoldForDuration: 2)
+            XCTAssertTrue(tabs.buttons["漫画推荐"].isSelected)
+            XCTAssertTrue(app.scrollViews["libraryScroll-漫画推荐"].waitForExistence(timeout: 5))
+
+            let pager = app.descendants(matching: .any)["libraryPager"].firstMatch
+            pager.swipeRight()
+            XCTAssertTrue(tabs.buttons["漫画收藏"].isSelected)
+            XCTAssertTrue(app.scrollViews["libraryScroll-漫画收藏"].waitForExistence(timeout: 5))
+            print("CONTROL_CAPTURE \(name)-after-swipe \(Date().timeIntervalSince1970) 7")
+            selected.press(forDuration: 0.2, thenDragTo: recommendations, withVelocity: .slow, thenHoldForDuration: 1)
+            XCTAssertTrue(tabs.buttons["漫画推荐"].isSelected)
+            // Repeated direction changes must not let an earlier page selection
+            // overwrite the last gesture, or recreate/resize the control.
+            for title in ["下载任务", "漫画推荐", "漫画收藏"] {
+                tabs.buttons[title].tap()
+                XCTAssertTrue(tabs.buttons[title].isSelected)
+            }
+            XCTAssertEqual(tabs.frame, originalFrame)
+            XCTAssertEqual(app.segmentedControls.matching(identifier: "libraryTabs").count, 1)
+            capture(app, name + "-finished")
+            app.terminate()
+        }
+    }
+
     @MainActor func testPDFSheetAppearanceAndNativePullToDismiss() {
         for dark in [false, true] {
             let app = XCUIApplication()
