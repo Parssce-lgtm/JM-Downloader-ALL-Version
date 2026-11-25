@@ -16,10 +16,26 @@ struct DownloadIsland: Widget {
             }.padding()
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Image(systemName: "arrow.down.circle") }
+                DynamicIslandExpandedRegion(.leading) { Image(systemName: context.state.symbol) }
                 DynamicIslandExpandedRegion(.trailing) { status(context.state) }
+                DynamicIslandExpandedRegion(.bottom) {
+                    if !context.state.finished {
+                        HStack(spacing: 10) {
+                            Group {
+                                if let data = context.state.cover, let cover = UIImage(data: data) {
+                                    Image(uiImage: cover).resizable().scaledToFill()
+                                } else { Image(systemName: "book.closed") }
+                            }.frame(width: 36, height: 48).clipShape(RoundedRectangle(cornerRadius: 6))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(context.state.title ?? "漫画下载").font(.headline).lineLimit(2)
+                                Text(context.state.stage?.label ?? "正在下载").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }
+                    }
+                }
             } compactLeading: {
-                Image(systemName: "arrow.down.circle")
+                Image(systemName: context.state.symbol)
             } compactTrailing: {
                 status(context.state)
             } minimal: {

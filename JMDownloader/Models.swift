@@ -154,14 +154,16 @@ struct DownloadJob: Codable, Identifiable, Sendable {
     var message = ""
     var output: URL?
     var created = Date()
+    var downloadStartedAt: Date?
     var resumeAutomatically: Bool? = nil
     var renderedPages: Int? = nil
     var skippedPages: Set<Int>? = nil
     var exclusionApproved: Bool? = nil
     var progress: Double { pages.isEmpty ? 0 : Double(finished.count) / Double(pages.count) }
     var exportProgress: Double { pages.isEmpty ? 0 : min(1, Double(renderedPages ?? 0) / Double(pages.count)) }
-    var displayProgress: Double { state == .exporting ? exportProgress : progress }
+    var displayProgress: Double { state == .completed ? 1 : (state == .exporting ? exportProgress : progress) }
     var progressLabel: String {
+        if state == .completed { return "100%" }
         if state == .exporting { return "\(min(99, Int(exportProgress * 100)))%" }
         return pages.isEmpty ? comic.reference : "\(finished.count) / \(pages.count) 张"
     }

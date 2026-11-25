@@ -91,6 +91,19 @@ actor CoverCache {
         return image
     }
 
+    func islandCover(comic: Comic, preferences: Preferences) async throws -> Data? {
+        let data = try await load(comic: comic, preferences: preferences)
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        for size in [96, 72, 48, 32] {
+            try Task.checkCancellation()
+            let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: size]
+            if let pixels = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+               let jpeg = UIImage(cgImage: pixels).jpegData(compressionQuality: 0.55), jpeg.count <= 1950 { return jpeg }
+        }
+        return nil
+    }
+
     func clear() throws {
         generation = UUID()
         requests.values.forEach { $0.cancel() }; requests.removeAll(); memory.removeAllObjects(); thumbnails.removeAllObjects()

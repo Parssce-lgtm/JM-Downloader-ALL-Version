@@ -61,9 +61,20 @@ final class BackgroundWork {
     }
     // Silent scheduling only: continued-processing requests create system Live Activities.
     func beginUserWork() { scheduleRecovery() }
+    private var finalizingExports = 0
+    func beginFinalizingExport() { finalizingExports += 1 }
+    func endFinalizingExport() {
+        finalizingExports -= 1
+        refresh()
+    }
+    func publishBatchCompletionIfIdle() async {
+        guard let store, !store.jobs.contains(where: { $0.state.isRunning || ($0.state == .paused && $0.resumeAutomatically == true) }) else { return }
+        if #available(iOS 16.2, *) { await Self.island.flush(store) }
+    }
     func refresh() {
         guard let store, store.engine.isReady else { return }
         if #available(iOS 16.2, *) { Self.island.refresh(store) }
+        guard finalizingExports == 0 else { return }
         if !store.jobs.contains(where: { $0.state.isRunning }) { endHandoff() }
         if let processing, !store.jobs.contains(where: { $0.state.isRunning || $0.resumeAutomatically == true }) {
             processing.setTaskCompleted(success: true); self.processing = nil

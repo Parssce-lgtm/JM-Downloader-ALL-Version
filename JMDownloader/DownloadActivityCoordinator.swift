@@ -10,6 +10,30 @@ final class DownloadActivityCoordinator {
     private var worker: Task<Void, Never>?
     private var dirty = false
 
+    private var focusID: UUID?
+    private var cover: Data?
+    private var coverTask: Task<Void, Never>?
+
+    func flush(_ store: AppStore) async {
+        refresh(store)
+        await worker?.value
+    }
+
+    private func updateCover(_ job: DownloadJob?, store: AppStore) {
+        guard focusID != job?.id else { return }
+        focusID = job?.id
+        coverTask?.cancel()
+        cover = nil
+        guard let job else { return }
+        let preferences = store.preferences
+        coverTask = Task {
+            let data = try? await CoverCache.shared.islandCover(comic: job.comic, preferences: preferences)
+            guard !Task.isCancelled, self.focusID == job.id else { return }
+            self.cover = data
+            self.refresh(store)
+        }
+    }
+
     func refresh(_ store: AppStore) {
         dirty = true
         guard worker == nil else { return }
@@ -17,14 +41,15 @@ final class DownloadActivityCoordinator {
             defer { worker = nil }
             while dirty {
                 dirty = false
-                await synchronize(store.jobs)
+                await synchronize(store)
                 if dirty || activity != nil { try? await Task.sleep(for: .milliseconds(500)) }
             }
         }
     }
 
-    private func synchronize(_ jobs: [DownloadJob]) async {
-        let running = jobs.filter { $0.state.isRunning || $0.resumeAutomatically == true }
+    private func synchronize(_ store: AppStore) async {
+        let jobs = store.jobs
+        let running = jobs.filter { $0.state.isRunning || ($0.state == .paused && $0.resumeAutomatically == true) }
         let combined = members.union(running.map(\.id))
         if combined != members {
             members = combined
@@ -33,10 +58,11 @@ final class DownloadActivityCoordinator {
         let batch = jobs.filter { members.contains($0.id) }
         guard !running.isEmpty else {
             let finished = !members.isEmpty && batch.count == members.count && batch.allSatisfy { $0.state == .completed }
+            updateCover(nil, store: store)
             if let activity {
                 if finished {
                     let final = ActivityContent(state: DownloadActivityAttributes.ContentState(percent: 100, total: batch.count, finished: true), staleDate: nil)
-                    await activity.update(final)
+                    await activity.update(final, alertConfiguration: AlertConfiguration(title: "下载完成", body: "本批漫画已全部保存为 PDF", sound: .default))
                     try? await Task.sleep(for: .seconds(1))
                     await activity.end(final, dismissalPolicy: .immediate)
                 } else { await activity.end(nil, dismissalPolicy: .immediate) }
@@ -46,7 +72,18 @@ final class DownloadActivityCoordinator {
             return
         }
         let percent = min(99, Int(batch.reduce(Int64(0)) { $0 + $1.workUnits } / Int64(max(1, batch.count) * 10)))
-        let state = DownloadActivityAttributes.ContentState(percent: percent, total: batch.count, finished: false)
+        let working = running.filter { [.preparing, .downloading, .exporting].contains($0.state) }
+        let focus = (working.isEmpty ? running : working).min {
+            ($0.downloadStartedAt ?? $0.created) < ($1.downloadStartedAt ?? $1.created)
+        }
+        updateCover(focus, store: store)
+        var state = DownloadActivityAttributes.ContentState(percent: percent, total: batch.count, finished: false)
+        if let focus {
+            state.title = String(decoding: focus.comic.title.utf8.prefix(320), as: UTF8.self)
+            state.stage = .init(rawValue: focus.state.rawValue)
+            state.cover = cover
+            if ((try? JSONEncoder().encode(state).count) ?? Int.max) > 3800 { state.cover = nil }
+        }
         let content = ActivityContent(state: state, staleDate: nil)
         if let activity {
             if activity.content.state != state { await activity.update(content) }

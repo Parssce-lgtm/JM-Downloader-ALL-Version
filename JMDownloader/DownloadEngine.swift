@@ -60,7 +60,11 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
         }
         for job in store.jobs where job.state == .queued && preparations.isEmpty {
             guard let api = store.clients[job.owner] else { continue }
-            store.change(job.id) { $0.state = .preparing; $0.message = "读取图片清单…" }
+            store.change(job.id) {
+                $0.state = .preparing
+                if $0.downloadStartedAt == nil { $0.downloadStartedAt = Date() }
+                $0.message = "读取图片清单…"
+            }
             let generation = UUID()
             preparationIDs[job.id] = generation
             preparations[job.id] = Task { [weak self] in
@@ -321,14 +325,19 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
                 })
                 try Task.checkCancellation()
                 guard store.jobs.first(where: { $0.id == job.id })?.state == .exporting else { return }
+                store.background.beginFinalizingExport()
+                defer { store.background.endFinalizingExport() }
                 store.change(job.id) {
                     $0.state = .completed; $0.output = result.url; $0.skippedPages = result.skipped
+                    $0.resumeAutomatically = false
+                    $0.renderedPages = job.pages.count
                     let skipped = result.skipped.count
                     $0.message = skipped == 0 ? "PDF 已保存到文件 App" : "PDF 已保存，已跳过 \(skipped) 张无效图片（内容可能缺页）"
                 }
                 store.log("《\(job.comic.title)》\(store.jobs.first(where: { $0.id == job.id })?.message ?? "下载完成")")
                 // Keep raw pages until the completed job and PDF location are durable.
                 if await store.flushProgress() { try? FileManager.default.removeItem(at: DiskStore.cache(job.id)) }
+                await store.background.publishBatchCompletionIfIdle()
             } catch is CancellationError { }
             catch { self?.fail(job.id, error) }
         }
