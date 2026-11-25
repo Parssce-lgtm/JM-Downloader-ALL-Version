@@ -137,6 +137,23 @@ private enum LocalPDFLoader {
             }
         }.value
     }
+    private struct Metadata {
+        let bytes: Int
+        let date: Date
+        let title: String?
+        let tags: [String]
+        let pages: Int
+    }
+    private final class CachedMetadata: NSObject {
+        let value: Metadata
+        init(_ value: Metadata) { self.value = value }
+    }
+    private static let metadata = NSCache<NSURL, CachedMetadata>()
+    private static let covers: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 48 * 1024 * 1024
+        return cache
+    }()
     static func scan(comics: [Comic]) async throws -> [LocalPDF] {
         try await Task.detached(priority: .userInitiated) {
             let files = try FileManager.default.contentsOfDirectory(at: DiskStore.documents,
@@ -145,25 +162,41 @@ private enum LocalPDFLoader {
             return files.compactMap { url -> LocalPDF? in
                 guard url.pathExtension.lowercased() == "pdf",
                       let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey]),
-                      values.isRegularFile == true, values.isSymbolicLink != true,
-                      let document = PDFDocument(url: url) else { return nil }
+                      values.isRegularFile == true, values.isSymbolicLink != true else { return nil }
                 let key = DownloadCatalog.key(filename: url.lastPathComponent)
                 let comic = key.flatMap { known[$0] }
-                let attributes = document.documentAttributes ?? [:]
-                let keywords = (attributes[PDFDocumentAttribute.keywordsAttribute] as? [String])
-                    ?? (attributes[PDFDocumentAttribute.keywordsAttribute] as? String)?.components(separatedBy: CharacterSet(charactersIn: ",;、\n")) ?? []
-                let tags = Set((comic?.tags ?? []) + keywords).filter { !$0.isEmpty }.sorted()
-                return LocalPDF(url: url, title: comic?.title ?? (attributes[PDFDocumentAttribute.titleAttribute] as? String) ?? url.deletingPathExtension().lastPathComponent,
+                let date = values.contentModificationDate ?? values.creationDate ?? .distantPast
+                let bytes = values.fileSize ?? 0
+                let row: Metadata
+                if let cached = metadata.object(forKey: url as NSURL)?.value, cached.bytes == bytes, cached.date == date {
+                    row = cached
+                } else {
+                    guard let document = PDFDocument(url: url) else { return nil }
+                    let attributes = document.documentAttributes ?? [:]
+                    let keywords = attributes[PDFDocumentAttribute.keywordsAttribute] as? [String]
+                        ?? (attributes[PDFDocumentAttribute.keywordsAttribute] as? String)?.components(separatedBy: CharacterSet(charactersIn: ",;、\n")) ?? []
+                    row = Metadata(bytes: bytes, date: date, title: attributes[PDFDocumentAttribute.titleAttribute] as? String,
+                                   tags: keywords, pages: document.pageCount)
+                    metadata.setObject(CachedMetadata(row), forKey: url as NSURL)
+                }
+                let tags = Set((comic?.tags ?? []) + row.tags).filter { !$0.isEmpty }.sorted()
+                return LocalPDF(url: url, title: comic?.title ?? row.title ?? url.deletingPathExtension().lastPathComponent,
                     comicID: comic?.id ?? key?.components(separatedBy: ":").last ?? "",
                     platform: comic?.source ?? key.flatMap { ComicPlatform(rawValue: $0.components(separatedBy: ":")[0]) },
                     tags: tags,
-                    pages: document.pageCount, bytes: Int64(values.fileSize ?? 0), date: values.contentModificationDate ?? values.creationDate ?? .distantPast)
+                    pages: row.pages, bytes: Int64(bytes), date: date)
             }
         }.value
     }
 
     static func image(url: URL, page: Int, width: Int) async throws -> CGImage {
-        try await PDFPageLayout.image(url: url, page: page, width: width)
+        guard page == 0, width <= 360 else { return try await PDFPageLayout.image(url: url, page: page, width: width) }
+        let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?.timeIntervalSince1970 ?? 0
+        let key = "\(url.path)|\(date)|\(width)" as NSString
+        if let image = covers.object(forKey: key)?.cgImage { return image }
+        let image = try await PDFPageLayout.image(url: url, page: page, width: width)
+        covers.setObject(UIImage(cgImage: image), forKey: key, cost: image.bytesPerRow * image.height)
+        return image
     }
 }
 
@@ -295,19 +328,17 @@ struct PDFLibraryView: View {
                                    submitID: "submitLocalPDFSearch") { searchFocused = false }
                     .padding(.horizontal, layout.sideInset)
             }
+            ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(spacing: 10) {
+                    Color.clear.frame(height: 0).id("pdfTop")
                     if !library.hasScannedFiles && failure == nil { ProgressView("正在读取 PDF…").tint(.primary).padding(32) }
                     else if displayed.isEmpty && (!library.arrangement.categorizes || failure != nil) {
                         AppEmptyView(failure ?? (query.isEmpty ? "这里还没有 PDF" : "没有匹配的 PDF"), systemImage: "doc.richtext",
                             description: Text(query.isEmpty ? "将 PDF 放入软件文件根目录，无需新建文件夹。" : "标签搜索必须以 # 开头；无标签元数据的 PDF 可按漫画名或 JM 号搜索。"))
                     }
-                    if library.arrangement.categorizes {
-                        if let index = library.categoryIndex {
-                            categoryList(index.categories(for: displayed))
-                        } else if library.hasScannedFiles {
-                            ProgressView("正在整理分类…").tint(.primary).padding(32)
-                        }
+                    if library.arrangement.categorizes, let index = library.categoryIndex {
+                        categoryList(index.categories(for: displayed))
                     } else {
                         let pinned = displayed.filter { library.arrangement.isMarked($0) }
                         let remaining = displayed.filter { !library.arrangement.isMarked($0) }
@@ -315,7 +346,12 @@ struct PDFLibraryView: View {
                             Label("置顶", systemImage: "pin").font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             pdfGrid(pinned)
-                            if !remaining.isEmpty { Divider().padding(.vertical, 4) }
+                            if !remaining.isEmpty {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    Divider()
+                                    Text("未置顶").font(.subheadline.weight(.semibold))
+                                }.padding(.top, 16).frame(maxWidth: .infinity, alignment: .leading)
+                            }
                         }
                         pdfGrid(remaining)
                     }
@@ -327,6 +363,12 @@ struct PDFLibraryView: View {
             }.accessibilityIdentifier("localPDFScroll").scrollIndicators(.hidden)
                 .refreshable { await reload() }
                 .libraryScrollEdges()
+                .modifier(PDFScrollMemory(library: library, active: isActive))
+                .onChangeCompat(of: library.topRequest) { _, _ in
+                    library.scrollOffset = 0
+                    withAnimation(.default) { reader.scrollTo("pdfTop", anchor: .top) }
+                }
+            }
         }
             .overlay(alignment: .bottom) {
                 ZStack(alignment: .bottom) {
@@ -431,7 +473,7 @@ struct PDFLibraryView: View {
     private var selectionEdgeBackdrop: some View {
         let edgeColor: Color = colorScheme == .dark ? .black : Color(uiColor: .systemBackground)
         return ZStack {
-            Rectangle().fill(.ultraThinMaterial)
+            Rectangle().fill(Color(uiColor: .systemGroupedBackground))
                 .mask {
                     LinearGradient(stops: [
                         .init(color: .clear, location: 0),
@@ -793,6 +835,43 @@ private struct PDFPageImage: View {
                 image = rendered
             } catch is CancellationError { } catch { failure = error.localizedDescription }
         }.onDisappear { image = nil }
+    }
+}
+
+private struct PDFScrollMemory: ViewModifier {
+    let library: LocalPDFLibraryState
+    let active: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.modifier(PDFScrollPosition(library: library, active: active))
+        } else { content }
+    }
+}
+
+@available(iOS 18, *)
+private struct PDFScrollPosition: ViewModifier {
+    let library: LocalPDFLibraryState
+    let active: Bool
+    @State private var position = ScrollPosition(edge: .top)
+    @State private var tracking = false
+    func body(content: Content) -> some View {
+        content.scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                max(0, geometry.contentOffset.y + geometry.contentInsets.top)
+            } action: { _, offset in
+                if active && tracking { library.scrollOffset = offset }
+            }
+            .onScrollPhaseChange { _, phase in
+                if active && (phase == .tracking || phase == .interacting) { tracking = true }
+            }
+            .onChangeCompat(of: active) { _, visible in
+                tracking = false
+                if visible { position.scrollTo(y: library.scrollOffset) }
+            }
+            .onAppear {
+                tracking = false
+                if active { position.scrollTo(y: library.scrollOffset) }
+            }
     }
 }
 

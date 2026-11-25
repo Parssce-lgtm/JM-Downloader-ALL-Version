@@ -107,15 +107,19 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
             break
         }
         let limit = max(1, min(12, store.preferences.concurrency))
+        let submissionLimit = UIApplication.shared.applicationState == .active || useDirectTransfer ? limit : max(64, limit)
+        var inFlight = [ComicPlatform: Int]()
+        let sources = Dictionary(uniqueKeysWithValues: store.jobs.map { ($0.id, $0.comic.source) })
+        for key in Array(active.keys) + Array(direct.keys) {
+            if let id = Self.parse(key)?.0, let platform = sources[id] { inFlight[platform, default: 0] += 1 }
+        }
         var adopted = 0
         for job in store.jobs where job.state == .downloading {
             if job.finished.count == job.pages.count && !job.pages.isEmpty {
                 export(job); continue
             }
             for (index, page) in job.pages.enumerated() where !job.finished.contains(index) {
-                let runningForSource = active.keys.compactMap { Self.parse($0)?.0 }.filter { id in store.jobs.first(where: { $0.id == id })?.comic.source == job.comic.source }.count
-                    + direct.keys.compactMap { Self.parse($0)?.0 }.filter { id in store.jobs.first(where: { $0.id == id })?.comic.source == job.comic.source }.count
-                if runningForSource >= limit { break }
+                if inFlight[job.comic.source, default: 0] >= submissionLimit { break }
                 let key = "\(job.id.uuidString):\(index)"
                 if active[key] != nil || direct[key] != nil { continue }
                 // Adopt a completed file after a process termination between file move and state save.
@@ -139,6 +143,7 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
                     return
                 }
                 let request = MediaRequest.make(url: url, platform: job.comic.source, preferences: store.preferences)
+                inFlight[job.comic.source, default: 0] += 1
                 if useDirectTransfer {
                     startDirect(request, key: key, id: job.id, index: index)
                     continue

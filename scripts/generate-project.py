@@ -25,7 +25,7 @@ def configs(name, settings):
 
 common = dict(SWIFT_VERSION='5.0', IPHONEOS_DEPLOYMENT_TARGET='16.0', SDKROOT='iphoneos',
               TARGETED_DEVICE_FAMILY='1', CLANG_ENABLE_MODULES='YES', CODE_SIGN_STYLE='Automatic',
-              GENERATE_INFOPLIST_FILE='YES', MARKETING_VERSION='1.8.0', CURRENT_PROJECT_VERSION='1.5.0',
+              GENERATE_INFOPLIST_FILE='YES', MARKETING_VERSION='1.8.0', CURRENT_PROJECT_VERSION='1.6.0',
               SWIFT_STRICT_CONCURRENCY='targeted', SUPPORTED_PLATFORMS='iphoneos iphonesimulator')
 targets, groups, products = [], [], []
 for name, folder, product_type in [
@@ -67,6 +67,27 @@ for name, folder, product_type in [
                  buildConfigurationList=configs(name, settings), buildPhases=phases, buildRules=[], dependencies=dependencies))
     targets.append(target)
     groups.append(add(name + 'group', dict(isa='PBXGroup', name=name, children=files, sourceTree='<group>')))
+widget = 'DownloadIsland'
+widget_file = ref('JMDownloader/LiveWidget/DownloadIsland.swift', 'sourcecode.swift')
+shared_file = ident('file:JMDownloader/DownloadActivityAttributes.swift')
+widget_sources = [add(widget + 'build' + source, dict(isa='PBXBuildFile', fileRef=source)) for source in (shared_file, widget_file)]
+widget_phase = add(widget + 'sources', dict(isa='PBXSourcesBuildPhase', buildActionMask='2147483647', files=widget_sources, runOnlyForDeploymentPostprocessing='0'))
+widget_product = add(widget + 'product', dict(isa='PBXFileReference', explicitFileType='wrapper.app-extension', path=widget + '.appex', sourceTree='BUILT_PRODUCTS_DIR'))
+widget_settings = dict(common, PRODUCT_NAME=widget, PRODUCT_BUNDLE_IDENTIFIER='app.jmdownloader.jmdownloader.island',
+                       INFOPLIST_FILE='JMDownloader/LiveWidget/Info.plist', GENERATE_INFOPLIST_FILE='NO',
+                       APPLICATION_EXTENSION_API_ONLY='YES', SKIP_INSTALL='YES', IPHONEOS_DEPLOYMENT_TARGET='16.2',
+                       LD_RUNPATH_SEARCH_PATHS=['$(inherited)', '@executable_path/Frameworks', '@executable_path/../../Frameworks'])
+widget_target = add(widget + 'target', dict(isa='PBXNativeTarget', name=widget, productName=widget, productType='com.apple.product-type.app-extension',
+                     productReference=widget_product, buildConfigurationList=configs(widget, widget_settings), buildPhases=[widget_phase], buildRules=[], dependencies=[]))
+proxy = add(widget + 'proxy', dict(isa='PBXContainerItemProxy', containerPortal=ident('project'), proxyType='1', remoteGlobalIDString=widget_target, remoteInfo=widget))
+app = objects[ident('JMDownloadertarget')]
+app['dependencies'].append(add(widget + 'dependency', dict(isa='PBXTargetDependency', target=widget_target, targetProxy=proxy)))
+embed = add(widget + 'embed', dict(isa='PBXBuildFile', fileRef=widget_product, settings=dict(ATTRIBUTES=['RemoveHeadersOnCopy'])))
+app['buildPhases'].append(add(widget + 'copy', dict(isa='PBXCopyFilesBuildPhase', name='Embed App Extensions', dstPath='', dstSubfolderSpec='13',
+                                             buildActionMask='2147483647', files=[embed], runOnlyForDeploymentPostprocessing='0')))
+targets.append(widget_target)
+products.append(widget_product)
+groups.append(add(widget + 'group', dict(isa='PBXGroup', name=widget, children=[widget_file], sourceTree='<group>')))
 products_group = add('products', dict(isa='PBXGroup', name='Products', children=products, sourceTree='<group>'))
 main = add('main', dict(isa='PBXGroup', children=groups + [products_group], sourceTree='<group>'))
 project = add('project', dict(isa='PBXProject', attributes={'LastUpgradeCheck': '2600', 'BuildIndependentTargetsInParallel': 'YES'},
@@ -107,9 +128,13 @@ info = dict(CFBundleDisplayName='JM downloader', CFBundleName='JMDownloader', CF
     UIApplicationSceneManifest={'UIApplicationSupportsMultipleScenes': False},
     UISupportedInterfaceOrientations=['UIInterfaceOrientationPortrait', 'UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight'],
     UIFileSharingEnabled=True, LSSupportsOpeningDocumentsInPlace=True,
-    UIBackgroundModes=['processing'],
+    UIBackgroundModes=['processing'], NSSupportsLiveActivities=True,
     BGTaskSchedulerPermittedIdentifiers=['$(PRODUCT_BUNDLE_IDENTIFIER).processing'],
     NSLocalNetworkUsageDescription='用于连接你在账号设置中指定的局域网代理服务器。',
     NSAppTransportSecurity={'NSAllowsLocalNetworking': True})
 with (ROOT / 'JMDownloader/Info.plist').open('wb') as f: plistlib.dump(info, f)
+extension_info = {key: info[key] for key in ('CFBundleIdentifier', 'CFBundleExecutable', 'CFBundleShortVersionString', 'CFBundleVersion')}
+extension_info.update(CFBundlePackageType='XPC!', CFBundleName=widget, CFBundleDisplayName='漫画下载',
+                      NSExtension={'NSExtensionPointIdentifier': 'com.apple.widgetkit-extension'})
+with (ROOT / 'JMDownloader/LiveWidget/Info.plist').open('wb') as f: plistlib.dump(extension_info, f)
 print('Generated Xcode project and Info.plist')

@@ -4,7 +4,6 @@ struct ComicAuthorView: View {
     @ObservedObject var store: AppStore
     let comic: Comic?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.layoutDirection) private var layoutDirection
     @State private var authors: [String] = []
     @State private var selectedAuthor = ""
     @State private var works: [Comic] = []
@@ -62,9 +61,7 @@ struct ComicAuthorView: View {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 24)
                     .onEnded { value in
-                        guard layoutDirection == .leftToRight,
-                              value.startLocation.x >= geometry.size.width - 32,
-                              value.translation.width < -75,
+                        guard value.translation.width > 75,
                               abs(value.translation.width) > abs(value.translation.height) * 2 else { return }
                         dismiss()
                     }
@@ -123,7 +120,6 @@ struct ComicAuthorView: View {
             .accessibilityLabel(work.title)
             .contextMenu {
                 StableControl(key: ComicContextMenuState(owner: ObjectIdentifier(store), account: store.account, comic: work, reference: "author", flags: [job?.state.isRunning == true, store.isDownloaded(work), store.scanningDownloads, store.isComicBlacklisted(work)])) {
-                    AppButton("详细信息", systemImage: "info.circle") { detailComic = work }
                     AppButton("下载", systemImage: "arrow.down") { download(work) }
                         .disabled(job?.state.isRunning == true || store.isDownloaded(work) || store.scanningDownloads)
                     AppButton("在线预览", systemImage: "book") { onlineComic = work }

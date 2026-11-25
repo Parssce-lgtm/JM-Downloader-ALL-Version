@@ -37,8 +37,8 @@ struct JMDownloaderApp: App {
                 .environment(\.comicBrightnessMultiplier, navigation.configuration.preferences.comicBrightnessMultiplier)
                 .task { store.start() }
                 .onChangeCompat(of: scenePhase) { _, phase in
-                    if phase == .active { store.becameActive() }
-                    else if phase == .background { store.persist(); store.background.scheduleRecovery() }
+                    if phase == .active { store.background.endHandoff(); store.becameActive() }
+                    else if phase == .background { store.background.enteredBackground(); store.persist() }
                 }
         }
     }

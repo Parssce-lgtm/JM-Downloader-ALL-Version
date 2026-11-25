@@ -13,7 +13,7 @@ struct SettingsView: View {
                             Text(store.connected ? "当前为\(store.platform.label)登录" : "当前未登录").font(.headline)
                             Text(store.connected ? "\(store.platform.label) · \(store.displayAccount)" : "尚未登录").font(.caption).foregroundStyle(.secondary)
                         }
-                    } icon: { Image(systemName: "arrow.down.app.fill").font(.largeTitle).foregroundStyle(.primary) }
+                    } icon: { Image(systemName: "person.crop.circle").font(.largeTitle).foregroundStyle(.primary) }
                         .padding(.vertical, 8)
                 }
                 Section {
@@ -30,7 +30,7 @@ struct SettingsView: View {
                         .accessibilityIdentifier("developerSettings")
                 }
                 Section("关于") {
-                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1.5.0"))")
+                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1.6.0"))")
                     LabeledContent("系统", value: AppAppearance.systemDescription)
                     NavigationLink("第三方许可") {
                         ScrollView {
@@ -38,7 +38,7 @@ struct SettingsView: View {
                                 .font(.footnote).textSelection(.enabled).padding()
                         }.navigationTitle("第三方许可").navigationBarTitleDisplayMode(.inline)
                     }
-                    Text("图片使用系统后台下载，不再创建灵动岛进度。PDF 与兼容下载会在系统允许的后台时间内继续；时间不足时保留进度，返回应用自动接续。强制退出会停止后台工作。")
+                    Text("下载期间，灵动岛显示整批任务的总进度。图片通过系统后台传输，PDF 转换会在系统允许的后台时间内继续。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }.navigationTitle("设置").toolbarColorScheme(store.preferences.colorScheme, for: .navigationBar).toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }

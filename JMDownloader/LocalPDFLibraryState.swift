@@ -139,6 +139,8 @@ final class LocalPDFLibraryState: ObservableObject {
     @Published private(set) var files: [LocalPDF] = []
     @Published private(set) var hasScannedFiles = false
     @Published var expandedCategories = Set<String>()
+    @Published var topRequest = 0
+    var scrollOffset: CGFloat = 0
     private var categoryInteractionAfter = Date.distantPast
 
     @discardableResult func toggleCategory(_ id: String, now: Date = .now) -> Bool {

@@ -78,21 +78,17 @@ struct ContentView: View {
     }
 
     private var workspaceTitle: some View {
-        Text("JM downloader")
-            .font(.headline)
-            .foregroundStyle(.primary)
+        Button(action: scrollToTop) {
+            Text("JM downloader").font(.headline).foregroundStyle(.primary)
+                .padding(.horizontal, 24).frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityHint("返回当前页顶部")
             .accessibilityIdentifier("workspaceTitle")
-            .contextMenu {
-                if tab != .preview {
-                    AppButton("返回顶部", systemImage: "arrow.up.to.line", action: scrollToTop)
-                        .accessibilityIdentifier("scrollToTop")
-                }
-            }
     }
 
     private func scrollToTop() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        pageStates[tab]?.scrollToTopRequest += 1
+        if tab == .preview { store.pdfLibrary.topRequest += 1 }
+        else { pageStates[tab]?.scrollToTopRequest += 1 }
     }
 
     private func settingsButton(_ action: @escaping () -> Void) -> some View {
@@ -922,7 +918,6 @@ struct ComicCardStyle: ViewModifier {
     var body: some View {
         ZStack {
             noticeText(tab)
-            noticeIcons.accessibilityHidden(true)
         }.foregroundStyle(.primary).frame(maxWidth: .infinity).frame(height: 66)
             .contentShape(Capsule())
             .modifier(NoticeCapsuleStyle(transparent: true))
@@ -950,13 +945,6 @@ struct ComicCardStyle: ViewModifier {
             .multilineTextAlignment(.center).lineLimit(2)
             .transaction { $0.animation = nil }
     }
-    private var noticeIcons: some View {
-        HStack {
-            Image(systemName: "text.bubble").font(.title3)
-            Spacer()
-
-        }.padding(.horizontal, 22)
-    }
     private func message(for page: LibraryTab) -> String {
         let state = page == .favorites ? favorites : recommendations
         let search = store.searchState(page == .favorites ? .favorites : .recommendations)
@@ -977,7 +965,8 @@ private struct NoticeCapsuleStyle: ViewModifier {
         if #available(iOS 26.0, *), !AppAppearance.forceTraditional {
             if transparent {
                 content.background {
-                    Color.clear.glassEffect(.regular, in: Capsule())
+                    Capsule().fill(Color(uiColor: .secondarySystemGroupedBackground))
+                        .glassEffect(.regular, in: Capsule())
                         .allowsHitTesting(false)
                 }
                 .contentShape(.accessibility, Rectangle())

@@ -5,7 +5,26 @@ import UIKit
 final class BackgroundWork {
     weak var store: AppStore?
     private var enabled = false
+    @available(iOS 16.2, *) private static let island = DownloadActivityCoordinator()
     private var processing: BGProcessingTask?
+    private var handoff: UIBackgroundTaskIdentifier = .invalid
+
+    func enteredBackground() {
+        guard let store else { return }
+        if handoff == .invalid, store.jobs.contains(where: { $0.state.isRunning }) {
+            handoff = UIApplication.shared.beginBackgroundTask(withName: "Submit pending comic downloads") { [weak self] in
+                Task { @MainActor in self?.endHandoff() }
+            }
+        }
+        store.engine.pump()
+        scheduleRecovery()
+    }
+
+    func endHandoff() {
+        guard handoff != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(handoff)
+        handoff = .invalid
+    }
     private var processingID: String { (Bundle.main.bundleIdentifier ?? "app.jmdownloader.jmdownloader") + ".processing" }
     var hasExecutionTime: Bool { processing != nil }
 
@@ -44,6 +63,8 @@ final class BackgroundWork {
     func beginUserWork() { scheduleRecovery() }
     func refresh() {
         guard let store, store.engine.isReady else { return }
+        if #available(iOS 16.2, *) { Self.island.refresh(store) }
+        if !store.jobs.contains(where: { $0.state.isRunning }) { endHandoff() }
         if let processing, !store.jobs.contains(where: { $0.state.isRunning || $0.resumeAutomatically == true }) {
             processing.setTaskCompleted(success: true); self.processing = nil
         }
