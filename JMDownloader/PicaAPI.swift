@@ -214,7 +214,7 @@ actor PicaAPI: ComicAPI {
         var firstPages: [String: SearchPage] = [:]
         switch query {
         case .text(let text):
-            terms = ComicSearchQuery.variants(text)
+            terms = ComicSearchQuery.titleTerms(text)
             tagMode = false
             indexes = [page]
         case .tag(let tag):
@@ -249,7 +249,16 @@ actor PicaAPI: ComicAPI {
             }
             return result
         }
-        let rows = uniqueComics(batches.flatMap { $0.flatMap(\.comics) })
+        let candidates: [Comic]
+        if case .text(let text) = query {
+            let exact = Set(ComicSearchQuery.variants(text))
+            candidates = batches.flatMap { pages in
+                pages.flatMap { result in
+                    exact.contains(result.query) ? result.comics : result.comics.filter { ComicSearchQuery.matchesTitle($0.title, text) }
+                }
+            }
+        } else { candidates = batches.flatMap { $0.flatMap(\.comics) } }
+        let rows = uniqueComics(candidates)
         let verified = try await verifiedSearchComics(rows)
         let matches = verified.filter { comic in
             switch query {

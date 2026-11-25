@@ -4,7 +4,7 @@ import CryptoKit
 actor ComicSearchCache {
     static let shared = ComicSearchCache()
     struct Record: Codable, Sendable {
-        var version = 1
+        var version = 2
         let label: String
         let comics: [Comic]
         let page: Int
@@ -40,7 +40,9 @@ actor ComicSearchCache {
         let key = Self.key(owner: owner, query: query)
         if let record = memory[key] { return record }
         guard let data = try? Data(contentsOf: url(key)), let record = try? JSONDecoder().decode(Record.self, from: data),
-              record.version == 1, record.page > 0 else { return nil }
+              record.page > 0 else { return nil }
+        if case .text = query, record.version != 2 { return nil }
+        guard (1...2).contains(record.version) else { return nil }
         if memory.count >= 8 { memory.removeAll() }
         memory[key] = record
         return record

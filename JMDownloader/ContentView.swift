@@ -965,7 +965,7 @@ private struct NoticeCapsuleStyle: ViewModifier {
         if #available(iOS 26.0, *), !AppAppearance.forceTraditional {
             if transparent {
                 content.background {
-                    Capsule().fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    Color.clear
                         .glassEffect(.regular, in: Capsule())
                         .allowsHitTesting(false)
                 }
