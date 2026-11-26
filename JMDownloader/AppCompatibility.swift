@@ -167,8 +167,24 @@ extension View {
     }
 
     func libraryScrollEdges() -> some View {
-        appHideBottomEdgeEffect()
-            .libraryTopFade(12)
+        let fadeHeight: CGFloat = 36
+        return appHideBottomEdgeEffect()
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .frame(height: fadeHeight)
+                    .mask {
+                        LinearGradient(stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black.opacity(0.6), location: 0.35),
+                            .init(color: .black.opacity(0.12), location: 0.75),
+                            .init(color: .clear, location: 1)
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .libraryTopFade(fadeHeight)
             .ignoresSafeArea(.container, edges: .bottom)
     }
 
