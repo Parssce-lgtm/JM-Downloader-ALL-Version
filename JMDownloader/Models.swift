@@ -176,10 +176,11 @@ struct DownloadJob: Codable, Identifiable, Sendable {
 }
 
 struct Preferences: Codable, Equatable, Sendable {
-    static let defaultJMDomains = "www.cdnhjk.net,www.cdngwc.cc,www.cdngwc.net,www.cdngwc.club"
+    private static let previousJMDomains = "www.cdnhjk.net,www.cdngwc.cc,www.cdngwc.net,www.cdngwc.club"
+    static let defaultJMDomains = "www.cdngwc.net,www.cdngwc.club,www.cdnhjk.net,www.cdngwc.cc"
     static let defaultImageDomain = "cdn-msp.jmapiproxy1.cc,cdn-msp.jmapiproxy2.cc,cdn-msp2.jmapiproxy2.cc,cdn-msp3.jmapiproxy2.cc"
     static let defaultPicaDomain = "picaapi.picacomic.com,picaapi.go2778.com"
-    var domains = "www.cdnhjk.net,www.cdngwc.cc,www.cdngwc.net,www.cdngwc.club"
+    var domains = Self.defaultJMDomains
     var imageDomain = Self.defaultImageDomain
     var proxyHost = ""
     var proxyPort = 7890
@@ -226,7 +227,10 @@ struct Preferences: Codable, Equatable, Sendable {
         rootDirectoryDefaultRestored = true
         return true
     }
-    var effectiveJMDomains: String { domains.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.defaultJMDomains : domains }
+    var effectiveJMDomains: String {
+        let configured = domains.trimmingCharacters(in: .whitespacesAndNewlines)
+        return configured.isEmpty || configured == Self.previousJMDomains ? Self.defaultJMDomains : configured
+    }
     var effectiveImageDomain: String {
         let value = imageDomain.trimmingCharacters(in: .whitespacesAndNewlines)
         return value.isEmpty || value.lowercased() == "cdn-msp.jmapiproxy1.cc" ? Self.defaultImageDomain : value

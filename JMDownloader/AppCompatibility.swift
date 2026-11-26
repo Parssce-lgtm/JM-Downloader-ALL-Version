@@ -141,6 +141,30 @@ private struct ComicImageBrightness: ViewModifier {
     }
 }
 
+private struct LibraryScrollFade: ViewModifier {
+    @State private var height: CGFloat = 0
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.onScrollGeometryChange(for: CGFloat.self) { geometry in
+                min(36, max(0, geometry.contentOffset.y + geometry.contentInsets.top)).rounded()
+            } action: { _, value in height = value }
+            .overlay(alignment: .top) {
+                Rectangle().fill(.ultraThinMaterial)
+                    .frame(height: height)
+                    .mask(LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black.opacity(0.6), location: 0.35),
+                        .init(color: .black.opacity(0.12), location: 0.75),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .libraryTopFade(height)
+        } else { content }
+    }
+}
+
 enum AppFeedback { case success, error }
 extension View {
     // Separate the neutral track from the native white thumb.
@@ -167,24 +191,8 @@ extension View {
     }
 
     func libraryScrollEdges() -> some View {
-        let fadeHeight: CGFloat = 36
-        return appHideBottomEdgeEffect()
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-                    .frame(height: fadeHeight)
-                    .mask {
-                        LinearGradient(stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black.opacity(0.6), location: 0.35),
-                            .init(color: .black.opacity(0.12), location: 0.75),
-                            .init(color: .clear, location: 1)
-                        ], startPoint: .top, endPoint: .bottom)
-                    }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            .libraryTopFade(fadeHeight)
+        appHideBottomEdgeEffect()
+            .modifier(LibraryScrollFade())
             .ignoresSafeArea(.container, edges: .bottom)
     }
 

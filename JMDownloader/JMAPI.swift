@@ -44,7 +44,7 @@ struct RouteHealth {
     mutating func failed(_ host: String) { failures[host] = Date() }
 
     static func retryableHTTP(_ status: Int) -> Bool {
-        [301, 302, 303, 307, 308, 403, 408, 421, 425, 429].contains(status) || (500...599).contains(status)
+        [301, 302, 303, 307, 308, 403, 404, 408, 421, 425, 429].contains(status) || (500...599).contains(status)
     }
 }
 

@@ -18,6 +18,9 @@ private final class RouteProtocol: URLProtocol {
         let status: Int
         let payload: String
         switch (request.url?.host, path) {
+        case ("retired.invalid", _):
+            status = 404
+            payload = ""
         case ("unavailable.invalid", _), ("img.picacomic.com", _):
             status = 503
             payload = ""
@@ -85,6 +88,18 @@ final class NetworkRoutingTests: XCTestCase {
         XCTAssertFalse(MediaRequest.canRetry(ImageHTTPError(status: 401)))
         XCTAssertFalse(MediaRequest.canRetry(CancellationError()))
     }
+    func testFavorites404UsesHealthyMirrorOnRefresh() async throws {
+        RouteProtocol.reset()
+        var preferences = Preferences()
+        preferences.domains = "retired.invalid,healthy.invalid"
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [RouteProtocol.self]
+        let api = try JMAPI(preferences: preferences, configuration: config)
+        _ = try await api.favorites()
+        _ = try await api.favorites()
+        XCTAssertEqual(RouteProtocol.recorded().compactMap { $0.url?.host }, ["retired.invalid", "healthy.invalid", "healthy.invalid"])
+    }
+
     func testJMPinnedTimeoutFallsBackWithoutLeakingCookie() async throws {
         RouteProtocol.reset()
         var preferences = Preferences(); preferences.domains = "timeout.invalid,healthy.invalid"
