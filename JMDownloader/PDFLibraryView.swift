@@ -775,6 +775,7 @@ private struct PDFCoverDetails: View {
 
 private struct ContinuousPDFReader: View {
     let url: URL
+    @Environment(\.dismiss) private var dismiss
     @State private var ratios: [CGFloat] = []
     @State private var failure: String?
     var body: some View {
@@ -805,6 +806,19 @@ private struct ContinuousPDFReader: View {
                 }
             }
         }.background(.background)
+            .overlay(alignment: .top) {
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 12).onEnded { drag in
+                        let distance = drag.translation
+                        if distance.height > 52 && distance.height > abs(distance.width) * 1.5 {
+                            dismiss()
+                        }
+                    })
+                    .accessibilityHidden(true)
+            }
             .task(id: url) {
                 do {
                     let pages = try await PDFPageLayout.aspectRatios(url: url)
