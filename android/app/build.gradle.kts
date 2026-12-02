@@ -6,8 +6,9 @@ android {
         applicationId = "app.jmdownloader.android"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
+        versionCode = 169
         versionName = "1.8.0"
+        buildConfigField("String", "BUILD_LABEL", "\"1.6.9\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {

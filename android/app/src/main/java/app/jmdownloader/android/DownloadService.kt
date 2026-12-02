@@ -5,12 +5,11 @@ import android.content.Intent
 import android.graphics.*
 import android.graphics.pdf.PdfRenderer
 import android.os.*
-import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import okhttp3.*
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -22,75 +21,199 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 
 class DownloadService: Service() {
-    private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var store: AppStore
-    private var pump: Job?=null
+    private lateinit var notifications: DownloadNotifications
+    private var pump: Job? = null
+    private var lastStartId = 0
+    private val publishLock = Mutex()
+    private val batchPrefs by lazy { getSharedPreferences("download-batch", MODE_PRIVATE) }
     companion object {
-        private val running=ConcurrentHashMap<String,Job>()
-        fun cancel(id: String){running.remove(id)?.cancel()}
+        private val running = ConcurrentHashMap<String, Job>()
+        fun cancel(id: String) { running[id]?.cancel() }
     }
-    override fun onBind(intent: Intent?)=null
-    override fun onCreate(){super.onCreate();store=(application as JMApplication).store;if(Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("downloads","漫画下载",NotificationManager.IMPORTANCE_LOW));startForeground(180,notification("准备下载"))}
-    private fun notification(text: String): Notification {
-        val intent=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this,"downloads").setSmallIcon(app.jmdownloader.android.R.drawable.ic_app).setContentTitle("JM downloader").setContentText(text).setContentIntent(intent).setOngoing(true).setOnlyAlertOnce(true).build()
+    override fun onBind(intent: Intent?) = null
+
+    override fun onCreate() {
+        super.onCreate()
+        store = (application as JMApplication).store
+        notifications = DownloadNotifications(this, scope)
     }
-    override fun onStartCommand(intent: Intent?,flags: Int,startId: Int): Int {
-        if(pump?.isActive!=true)pump=scope.launch {
-            store.ready.await()
-            while(isActive){
-                val queued=store.state.value.jobs.filter{it.phase==Phase.QUEUED && it.owner==store.state.value.owner && it.comic.platform==store.state.value.settings.platform}
-                for(task in queued.take((2-running.size).coerceAtLeast(0))){val job=launch(start=CoroutineStart.LAZY){try{download(task)}finally{running.remove(task.id)}};running[task.id]=job;job.start()}
-                if(running.isEmpty() && queued.isEmpty())break
-                delay(400)
-            }
-            store.flush();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf(startId)
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
+        if (pump?.isActive != true) {
+            startForeground(DownloadNotifications.ID, notifications.initial())
+            pump = scope.launch { processQueue(systemRestart = intent == null) }
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
-    override fun onDestroy(){scope.cancel();super.onDestroy()}
-    // Android 15's data-sync budget can stop a long-running service; leave resumable checkpoints.
-    override fun onTimeout(startId: Int,fgsType: Int){store.state.value.jobs.filter{running.containsKey(it.id)}.forEach{store.pause(it.id)};stopSelf()}
-    private suspend fun download(initial: DownloadTask){
-        val id=initial.id;val work=File(filesDir,"downloads/$id").apply{mkdirs()};val p=store.state.value.settings
-        try{
-            val api=store.api(initial.owner,p);store.updateJob(id){it.copy(phase=Phase.PREPARING,error="")}
+
+    private fun queuedTasks(state: AppState) = state.jobs.filter { it.phase == Phase.QUEUED }
+
+    private suspend fun processQueue(systemRestart: Boolean) {
+        store.ready.await()
+        val previous = if (systemRestart) {
+            store.requeueInterruptedDownloads()
+            batchPrefs.getStringSet("members", null).orEmpty()
+        } else emptySet()
+        val batch = DownloadBatch(previous)
+        var displayedCompletion = false
+        while (currentCoroutineContext().isActive) {
+            // A worker publishes its final state before leaving running.
+            val workers = running.keys.toMutableSet()
+            val state = store.state.value
+            val queued = queuedTasks(state)
+            val eligible = queued.mapTo(mutableSetOf()) { it.id }.apply { addAll(workers) }
+            if (batch.include(eligible)) {
+                batchPrefs.edit().putStringSet("members", batch.ids()).apply()
+            }
+            for (task in queued.filterNot { running.containsKey(it.id) }.take((2 - running.size).coerceAtLeast(0))) {
+                if (state.libraries[task.owner]?.platform != task.comic.platform ||
+                    (!task.approved && task.comic.key in state.blacklistedKeys(task.owner))) {
+                    store.pause(task.id)
+                    continue
+                }
+                val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) { download(task) }
+                running[task.id] = job
+                job.invokeOnCompletion { running.remove(task.id, job) }
+                batch.started(task.id)
+                job.start()
+            }
+            val notice = batch.notice(state.jobs, eligible)
+            if (notice?.phase == Phase.COMPLETED && !displayedCompletion) {
+                notifications.update(notice)
+                store.feedback(Section.DOWNLOADS, Feedback("本批 ${notice.total} 部漫画已全部保存为 PDF", 100))
+                displayedCompletion = true
+                delay(1200)
+                continue
+            }
+            if (eligible.isNotEmpty()) {
+                if (notice != null && notice.phase != Phase.COMPLETED) {
+                    displayedCompletion = false
+                    notifications.update(notice)
+                    val feedback = Feedback("${notice.phase.label} · 共 ${notice.total} 部", notice.percent, busy = true)
+                    if (store.state.value.feedback[Section.DOWNLOADS] != feedback)
+                        store.feedback(Section.DOWNLOADS, feedback)
+                }
+                delay(400)
+                continue
+            }
+
+            val idleStartId = lastStartId
+            try {
+                withContext(Dispatchers.IO) { store.flush() }
+            } catch (error: IOException) {
+                store.error(Section.DOWNLOADS, error)
+            }
+            if (lastStartId != idleStartId || queuedTasks(store.state.value).isNotEmpty()) continue
+            if (stopSelfResult(idleStartId)) {
+                if (store.state.value.feedback[Section.DOWNLOADS]?.busy == true)
+                    store.feedback(Section.DOWNLOADS, Feedback("下载已停止"))
+                notifications.clear()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                batchPrefs.edit().remove("members").apply()
+                return
+            }
+            delay(100)
+        }
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        val state = store.state.value
+        val affected = queuedTasks(state).mapTo(mutableSetOf()) { it.id }.apply { addAll(running.keys) }
+        store.pauseDownloads(affected)
+        batchPrefs.edit().remove("members").apply()
+        scope.cancel()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+    private fun verifyPDF(file: File, pageCount: Int) {
+        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+            PdfRenderer(descriptor).use { require(it.pageCount == pageCount) { "PDF 页数校验失败" } }
+        }
+    }
+
+    private suspend fun publishPDF(initial: DownloadTask, comic: Comic, file: File): File = publishLock.withLock {
+        val root = store.pdfRoot
+        val stem = "${comic.platform.name}-${comic.id}-${ProtocolCrypto.safeName(comic.title)}"
+        var target = File(root, "$stem.pdf")
+        val reserved = store.state.value.jobs.filter { it.id != initial.id && it.phase != Phase.COMPLETED }
+            .mapTo(mutableSetOf()) { it.output }
+        var suffix = 1
+        while (target.exists() || target.path in reserved) target = File(root, "$stem (${suffix++}).pdf")
+        // Persist the destination before the rename so process death cannot publish the same PDF twice.
+        store.updateJob(initial.id) { it.copy(output = target.path) }
+        store.flush()
+        currentCoroutineContext().ensureActive()
+        require(file.renameTo(target)) { "PDF 保存失败" }
+        target
+    }
+
+    private suspend fun download(initial: DownloadTask) {
+        val id = initial.id
+        val work = File(filesDir, "downloads/$id").apply { mkdirs() }
+        val p = store.state.value.settings
+        try {
+            val saved = File(initial.output)
+            if (initial.pages.isNotEmpty() && saved.isFile && saved.canonicalFile.parentFile == store.pdfRoot.canonicalFile) {
+                verifyPDF(saved, initial.pages.size)
+                store.updateJob(id) { it.copy(phase = Phase.COMPLETED, rendered = initial.pages.size) }
+                work.deleteRecursively()
+                return
+            }
+            store.updateJob(id) { if (it.phase == Phase.QUEUED) it.copy(phase = Phase.PREPARING, error = "") else it }
+            if (store.state.value.jobs.none { it.id == id && it.phase == Phase.PREPARING }) return
+            val api = store.api(initial.owner, p)
             val comic=if(initial.comic.verified)initial.comic else api.detail(initial.comic).also{store.cache(initial.owner,it)}
             store.updateJob(id){it.copy(comic=comic)}
             val pages=initial.pages.ifEmpty{api.manifest(comic)}
+            require(pages.isNotEmpty()) { "漫画没有可下载的页面" }
+            store.saveSession(initial.owner, api)
             // Reconcile disk and checkpoint after an interrupted write before resuming.
             val done=pages.indices.filter{n->val o=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeFile(File(work,"$n.img").path,o);o.outWidth>0&&o.outHeight>0}.toSet()
-            store.updateJob(id){it.copy(phase=Phase.DOWNLOADING,pages=pages,done=done,rendered=0)}
+            currentCoroutineContext().ensureActive()
+            store.updateJob(id){if (it.phase == Phase.PREPARING) it.copy(phase=Phase.DOWNLOADING,pages=pages,done=done,rendered=0) else it}
             store.flush()
-            val media=networkClient(p).newBuilder().followRedirects(true).followSslRedirects(false).callTimeout(60,java.util.concurrent.TimeUnit.SECONDS).build();val sem=Semaphore(p.concurrency.coerceIn(1,6))
-            coroutineScope{pages.indices.filterNot{it in done}.map{n->launch{sem.withPermit{
-                val page=pages[n];var last: Exception=IOException("图片加载失败");var success=false
-                for(url in mediaAlternatives(page.url,initial.comic.platform)){
-                    try{
-                        val b=Request.Builder().url(url).header("Accept","image/*")
-                        if(initial.comic.platform==Platform.JM){b.header("X-Requested-With","com.JMComic3.app").header("Referer","https://${api.session.host}")}
-                        val tmp=File(work,"$n.part");media.newCall(b.build()).result().use{r->if(!r.isSuccessful)throw IOException("图片 HTTP ${r.code}");val body=r.body?:throw IOException("图片响应为空");body.byteStream().use{input->tmp.outputStream().use{out->val buffer=ByteArray(32768);var bytes=0L;while(true){ensureActive();val length=input.read(buffer);if(length<0)break;bytes+=length;require(bytes<=80L*1024*1024){"单张图片过大"};out.write(buffer,0,length)}}}}
-                        val o=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeFile(tmp.path,o);require(o.outWidth>0&&o.outHeight>0){"图片内容无效"};require(tmp.renameTo(File(work,"$n.img"))){"缓存保存失败"};success=true;break
-                    }catch(e:CancellationException){throw e}catch(e:Exception){last=e}
-                }
-                if(!success)throw last
-                store.updateJob(id){it.copy(done=it.done+n)}
-            }}}.joinAll()}
-            currentCoroutineContext().ensureActive();store.updateJob(id){it.copy(phase=Phase.EXPORTING,rendered=0)}
-            val part=File(store.pdfRoot,".${id}.part");val metadata=File(store.pdfRoot,".${id}.meta.part")
+            val media = mediaClient(p)
+            val sem = Semaphore(p.concurrency.coerceIn(1, 6))
+            coroutineScope {
+                pages.indices.filterNot { it in done }.map { index ->
+                    launch {
+                        sem.withPermit {
+                            val temporary = File(work, "$index.part")
+                            try {
+                                store.media.download(pages[index].url, comic.platform, p, media, temporary)
+                                ensureActive()
+                                require(temporary.renameTo(File(work, "$index.img"))) { "缓存保存失败" }
+                                store.updateJob(id) { it.copy(done = it.done + index) }
+                            } finally { temporary.delete() }
+                        }
+                    }
+                }.joinAll()
+            }
+            currentCoroutineContext().ensureActive();store.updateJob(id){if (it.phase == Phase.DOWNLOADING) it.copy(phase=Phase.EXPORTING,rendered=0) else it}
+            val metadata=File(store.pdfRoot,".${id}.meta.part")
             try {
                 assemblePDF(work,comic,pages,metadata){n->store.updateJob(id){it.copy(rendered=n)}}
                 currentCoroutineContext().ensureActive()
-                ParcelFileDescriptor.open(metadata,ParcelFileDescriptor.MODE_READ_ONLY).use{fd->PdfRenderer(fd).use{require(it.pageCount==pages.size){"PDF 页数校验失败"}}}
+                verifyPDF(metadata, pages.size)
                 currentCoroutineContext().ensureActive()
-                val stem="${comic.platform.name}-${comic.id}-${ProtocolCrypto.safeName(comic.title)}"
-                var target=File(store.pdfRoot,"$stem.pdf");var suffix=1
-                while(target.exists())target=File(store.pdfRoot,"$stem (${suffix++}).pdf")
-                require(metadata.renameTo(target)){"PDF 保存失败"};val name=target.name
-                store.updateJob(id){it.copy(phase=Phase.COMPLETED,rendered=pages.size,output=target.path)};store.feedback(Section.DOWNLOADS,Feedback("${initial.comic.title} · PDF 已保存",100));store.log("PDF 已保存：$name")
+                val target = publishPDF(initial, comic, metadata)
+                store.updateJob(id){it.copy(phase=Phase.COMPLETED,rendered=pages.size,output=target.path)}
+                store.log("PDF 已保存：${target.name}")
                 work.deleteRecursively()
-            }finally{part.delete();metadata.delete()}
-        }catch(e:CancellationException){store.updateJob(id){if(it.phase in setOf(Phase.DOWNLOADING,Phase.EXPORTING,Phase.PREPARING))it.copy(phase=Phase.PAUSED)else it};throw e}catch(e:Exception){store.updateJob(id){it.copy(phase=Phase.FAILED,error=e.message?:"下载失败")};store.error(Section.DOWNLOADS,e)}
+            }finally{metadata.delete()}
+        }catch(e:CancellationException){store.updateJob(id){if(it.phase in transferPhases)it.copy(phase=Phase.PAUSED)else it};throw e}catch(e:Exception){
+            currentCoroutineContext().ensureActive()
+            store.updateJob(id){if (it.phase in transferPhases || it.phase == Phase.QUEUED) it.copy(phase=Phase.FAILED,error=e.message?:"下载失败") else it}
+            store.error(Section.DOWNLOADS,e)
+        }
     }
 }
 fun decodePage(file: File,page: Page,platform: Platform): Bitmap {
@@ -105,14 +228,6 @@ fun decodePage(file: File,page: Page,platform: Platform): Bitmap {
     ProtocolCrypto.slices(b.height,strips).forEach{s->canvas.drawBitmap(b,Rect(0,s.source,b.width,s.source+s.height),Rect(0,s.destination,b.width,s.destination+s.height),null)};b.recycle()
     if(sample>1){val scaled=Bitmap.createScaledBitmap(out,out.width/sample,(out.height/sample).coerceAtLeast(1),true);out.recycle();return scaled};return out
 }
-fun mediaAlternatives(raw: String,platform: Platform): List<String>{
-    val u=raw.toHttpUrl();require(u.isHttps&&u.username.isEmpty()&&u.password.isEmpty()){"图片地址无效"};if(platform!=Platform.PICA)return listOf(raw)
-    val storage=listOf("storage-b.picacomic.com","s3.picacomic.com","storage1.diwodiwo.xyz","storage.tipatipa.xyz");val image=listOf("img.picacomic.com","img.diwodiwo.xyz","img.tipatipa.xyz")
-    val values=mutableListOf(u.newBuilder().encodedPath(u.encodedPath.replace("/static/tobs/","/static/")).build().toString())
-    if(u.host in storage){storage.forEach{values+=u.newBuilder().host(it).build().toString()};if(u.encodedPath.startsWith("/static/tobeimg/"))image.forEach{values+=u.newBuilder().host(it).encodedPath("/"+u.encodedPath.removePrefix("/static/tobeimg/")).build().toString()}}
-    if(u.host in image)image.forEach{values+=u.newBuilder().host(it).build().toString()};return values.distinct()
-}
-
 // Image streams spill to a private temporary file; a long book does not retain every bitmap.
 suspend fun assemblePDF(work: File,comic: Comic,pages: List<Page>,target: File,progress: (Int)->Unit){
     PDDocument(MemoryUsageSetting.setupTempFileOnly().setTempDir(work)).use{document->

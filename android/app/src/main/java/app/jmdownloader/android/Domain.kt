@@ -23,11 +23,20 @@ data class DownloadTask(val id: String = UUID.randomUUID().toString(), val owner
     val fraction get() = if(pages.isEmpty()) 0f else (if(phase==Phase.EXPORTING) rendered else done.size).toFloat()/pages.size
     val label get() = if(phase==Phase.EXPORTING) "${(fraction*100).toInt().coerceIn(0,99)}%" else if(pages.isEmpty()) "${comic.platform.label} ${comic.id}" else "${done.size} / ${pages.size} 张"
 }
-data class Settings(val platform: Platform = Platform.JM, val jmHosts: String = "www.cdnhjk.net,www.cdngwc.cc,www.cdngwc.net,www.cdngwc.club", val imageHost: String = "cdn-msp.jmapiproxy1.cc", val picaHost: String = "picaapi.picacomic.com", val proxyHost: String = "", val proxyPort: Int = 7890, val concurrency: Int = 6, val remember: Boolean = true, val autoDownload: Boolean = false, val preview: Boolean = false, val appearance: String = "跟随系统", val dynamicColors: Boolean = true, val tagBlacklist: String = "", val titleBlacklist: String = "")
-data class Library(val username: String, val platform: Platform, val favorites: List<Comic> = emptyList(), val recommendations: List<Comic> = emptyList(), val excluded: List<Comic> = emptyList(), val hidden: Set<String> = emptySet(), val disliked: Set<String> = emptySet())
+data class Settings(val platform: Platform = Platform.JM, val jmHosts: String = DEFAULT_JM_HOSTS, val imageHost: String = "cdn-msp.jmapiproxy1.cc", val picaHost: String = "picaapi.picacomic.com", val proxyHost: String = "", val proxyPort: Int = 7890, val concurrency: Int = 6, val remember: Boolean = true, val autoDownload: Boolean = false, val preview: Boolean = false, val appearance: String = "跟随系统", val dynamicColors: Boolean = true, val tagBlacklist: String = "", val titleBlacklist: String = "", val thumbnails: Boolean = false, val onlinePreview: Boolean = false, val brightness: Int = 3, val pdfCategories: Boolean = false, val downloadCodeEnabled: Boolean = false, val favoritesCategorized: Boolean = false, val recommendationsCategorized: Boolean = false)
+data class Library(val username: String, val platform: Platform, val favorites: List<Comic> = emptyList(), val recommendations: List<Comic> = emptyList(), val excluded: List<Comic> = emptyList(), val hidden: Set<String> = emptySet(), val disliked: Set<String> = emptySet(), val favoritesLoadedAt: Long = 0, val recommendationsLoadedAt: Long = 0)
+internal fun Library.isFresh(section: Section, now: Long = System.currentTimeMillis()): Boolean {
+    fun recent(timestamp: Long) = timestamp > 0 && now - timestamp in 0 until 6 * 3_600_000L
+    return when (section) {
+        Section.FAVORITES -> recent(favoritesLoadedAt)
+        Section.RECOMMENDATIONS -> recent(favoritesLoadedAt) && recent(recommendationsLoadedAt)
+        else -> false
+    }
+}
+
 data class Feedback(val message: String = "准备就绪", val percent: Int = 0, val busy: Boolean = false, val network: Boolean = false, val failure: Boolean = false)
-data class SearchState(val query: String = "", val results: List<Comic> = emptyList(), val page: Int = 0, val more: Boolean = false, val feedback: Feedback = Feedback())
-data class AppState(val settings: Settings = Settings(), val owner: String = "", val libraries: Map<String,Library> = emptyMap(), val jobs: List<DownloadTask> = emptyList(), val searches: Map<Section,SearchState> = emptyMap(), val feedback: Map<Section,Feedback> = emptyMap(), val logs: List<String> = emptyList(), val pendingDislikes: Set<String> = emptySet(), val alert: String? = null) {
+data class SearchState(val query: String = "", val results: List<Comic> = emptyList(), val page: Int = 0, val more: Boolean = false, val feedback: Feedback = Feedback(), val emptyBatches: Int = 0)
+data class AppState(val settings: Settings = Settings(), val owner: String = "", val libraries: Map<String,Library> = emptyMap(), val jobs: List<DownloadTask> = emptyList(), val searches: Map<Section,SearchState> = emptyMap(), val feedback: Map<Section,Feedback> = emptyMap(), val logs: List<String> = emptyList(), val pendingDislikes: Set<String> = emptySet(), val alert: String? = null, val pinnedPDFs: Set<String> = emptySet(), val favoritePDFs: Set<String> = emptySet(), val pdfBlacklist: Map<String, Comic> = emptyMap()) {
     val library get() = libraries[owner]
     val visibleJobs get() = jobs.filter { it.comic.platform==settings.platform && it.owner==owner }.sortedWith(compareBy<DownloadTask>{it.phase.order}.thenByDescending{it.created})
 }
@@ -41,10 +50,46 @@ data class Session(var host: String = "", var version: String = "2.1.7", var tok
 object TextMatch {
     private val simplifier = object: ThreadLocal<Transliterator>() { override fun initialValue()=Transliterator.getInstance("Traditional-Simplified") }
     private val traditional = object: ThreadLocal<Transliterator>() { override fun initialValue()=Transliterator.getInstance("Simplified-Traditional") }
-    fun normalize(s: String): String = simplifier.get().transliterate(Normalizer.normalize(s,Normalizer.Form.NFKC)).trim().lowercase(Locale.ROOT)
-    fun variants(s: String): List<String> = listOf(s, simplifier.get().transliterate(s),traditional.get().transliterate(simplifier.get().transliterate(s))).distinct()
+    private val diacritics = Regex("\\p{M}+")
+    fun normalize(s: String): String {
+        val simplified = requireNotNull(simplifier.get()).transliterate(Normalizer.normalize(s, Normalizer.Form.NFKC))
+        return Normalizer.normalize(simplified, Normalizer.Form.NFD).replace(diacritics, "").trim().lowercase(Locale.ROOT)
+    }
+    fun variants(s: String): List<String> = listOf(s, requireNotNull(simplifier.get()).transliterate(s),requireNotNull(traditional.get()).transliterate(requireNotNull(simplifier.get()).transliterate(s))).distinct()
     fun hasTag(comic: Comic, tag: String) = normalize(tag).isNotEmpty() && comic.tags.any { normalize(it)==normalize(tag) }
-    fun ordinary(comic: Comic, query: String): Boolean { val q=normalize(query); return q.isNotEmpty() && (normalize(comic.title).contains(q) || comic.id==q.removePrefix("jm").trim() || comic.tags.any { normalize(it).contains(q) }) }
+    fun titleMatches(title: String, query: String): Boolean {
+        val literal = normalize(query)
+        val wanted = literal.filter(Char::isLetterOrDigit)
+        val normalized = normalize(title)
+        if (wanted.isEmpty()) return literal.isNotEmpty() && normalized.contains(literal)
+        val candidate = normalized.filter(Char::isLetterOrDigit)
+        val allowance = (wanted.length / 6).coerceIn(1, 3)
+        for (start in 0..candidate.length - wanted.length) {
+            if (candidate[start] != wanted.first()) continue
+            var matched = 1
+            var skipped = 0
+            var cursor = start + 1
+            while (matched < wanted.length && cursor < candidate.length && skipped <= allowance) {
+                if (candidate[cursor++] == wanted[matched]) matched++ else skipped++
+            }
+            if (matched == wanted.length) return true
+        }
+        return false
+    }
+
+    fun titleTerms(query: String): List<String> {
+        val terms = variants(query).toMutableSet()
+        val letters = normalize(query).filter(Char::isLetterOrDigit)
+        if (letters.length >= 2) {
+            val split = (letters.length + 1) / 2
+            terms += variants(letters.take(split))
+            terms += variants(letters.drop(split))
+            val word = Regex("[\\p{L}\\p{N}]+").findAll(query).maxByOrNull { it.value.length }?.value.orEmpty()
+            if (word.length in 2 until letters.length) terms += variants(word)
+        }
+        return terms.toList()
+    }
+    fun ordinary(comic: Comic, query: String): Boolean { val q=normalize(query); return q.isNotEmpty() && (titleMatches(comic.title,query) || comic.id.lowercase(Locale.ROOT)==q.removePrefix("jm").trim() || comic.tags.any { normalize(it).contains(q) }) }
     fun tokens(s: String) = s.split(',', '，','\n').map(::normalize).filter(String::isNotEmpty)
     fun blocked(comic: Comic, settings: Settings) = comic.tags.any { tag -> tokens(settings.tagBlacklist).any { normalize(tag).contains(it) } } || tokens(settings.titleBlacklist).any { normalize(comic.title).contains(it) }
 }
@@ -83,15 +128,23 @@ fun pageJson(p: Page)=JSONObject().put("url",p.url).put("chapter",p.chapter).put
 fun readPage(o: JSONObject)=Page(o.getString("url"),o.getString("chapter"),o.getString("filename"),o.optInt("scramble",Int.MAX_VALUE))
 object SnapshotCodec {
     fun encode(s: AppState): JSONObject {
-        val p=s.settings;val settings=JSONObject().put("platform",p.platform.name).put("jmHosts",p.jmHosts).put("imageHost",p.imageHost).put("picaHost",p.picaHost).put("proxyHost",p.proxyHost).put("proxyPort",p.proxyPort).put("concurrency",p.concurrency).put("remember",p.remember).put("autoDownload",p.autoDownload).put("preview",p.preview).put("appearance",p.appearance).put("dynamicColors",p.dynamicColors).put("tagBlacklist",p.tagBlacklist).put("titleBlacklist",p.titleBlacklist)
-        val libraries=JSONObject();s.libraries.forEach { (key,l) -> libraries.put(key,JSONObject().put("username",l.username).put("platform",l.platform.name).put("favorites",JSONArray(l.favorites.map(::comicJson))).put("recommendations",JSONArray(l.recommendations.map(::comicJson))).put("excluded",JSONArray(l.excluded.map(::comicJson))).put("hidden",JSONArray(l.hidden)).put("disliked",JSONArray(l.disliked))) }
+        val p=s.settings;val settings=JSONObject().put("platform",p.platform.name).put("jmHosts",p.jmHosts).put("imageHost",p.imageHost).put("picaHost",p.picaHost).put("proxyHost",p.proxyHost).put("proxyPort",p.proxyPort).put("concurrency",p.concurrency).put("remember",p.remember).put("autoDownload",p.autoDownload).put("preview",p.preview).put("appearance",p.appearance).put("dynamicColors",p.dynamicColors).put("tagBlacklist",p.tagBlacklist).put("titleBlacklist",p.titleBlacklist).put("thumbnails",p.thumbnails).put("onlinePreview",p.onlinePreview).put("brightness",p.brightness).put("pdfCategories",p.pdfCategories).put("downloadCodeEnabled",p.downloadCodeEnabled).put("favoritesCategorized",p.favoritesCategorized).put("recommendationsCategorized",p.recommendationsCategorized)
+        val libraries=JSONObject();s.libraries.forEach { (key,l) -> libraries.put(key,JSONObject().put("username",l.username).put("platform",l.platform.name).put("favorites",JSONArray(l.favorites.map(::comicJson))).put("recommendations",JSONArray(l.recommendations.map(::comicJson))).put("excluded",JSONArray(l.excluded.map(::comicJson))).put("hidden",JSONArray(l.hidden)).put("disliked",JSONArray(l.disliked)).put("favoritesLoadedAt",l.favoritesLoadedAt).put("recommendationsLoadedAt",l.recommendationsLoadedAt)) }
         val jobs=JSONArray(s.jobs.map { j->JSONObject().put("id",j.id).put("owner",j.owner).put("comic",comicJson(j.comic)).put("phase",j.phase.name).put("pages",JSONArray(j.pages.map(::pageJson))).put("done",JSONArray(j.done)).put("rendered",j.rendered).put("output",j.output).put("created",j.created).put("error",j.error).put("approved",j.approved) })
-        return JSONObject().put("schema",1).put("owner",s.owner).put("settings",settings).put("libraries",libraries).put("jobs",jobs)
+        val blockedPDFs = JSONObject().apply { s.pdfBlacklist.forEach { (key, comic) -> put(key, comicJson(comic)) } }
+        return JSONObject().put("pdfBlacklist", blockedPDFs).put("schema",1).put("owner",s.owner).put("settings",settings).put("libraries",libraries).put("jobs",jobs).put("pinnedPDFs",JSONArray(s.pinnedPDFs)).put("favoritePDFs",JSONArray(s.favoritePDFs))
     }
+    private fun loadedAt(library: JSONObject, name: String): Long {
+        val key = name + "LoadedAt"
+        if (library.has(key)) return library.optLong(key)
+        return if ((library.optJSONArray(name)?.length() ?: 0) > 0) System.currentTimeMillis() else 0
+    }
+
     fun decode(o: JSONObject): AppState {
-        val d=Settings();val p=o.optJSONObject("settings")?:JSONObject();val settings=Settings(Platform.valueOf(p.optString("platform",d.platform.name)),p.optString("jmHosts",d.jmHosts),p.optString("imageHost",d.imageHost),p.optString("picaHost",d.picaHost),p.optString("proxyHost",d.proxyHost),p.optInt("proxyPort",d.proxyPort),p.optInt("concurrency",d.concurrency),p.optBoolean("remember",d.remember),p.optBoolean("autoDownload"),p.optBoolean("preview"),p.optString("appearance",d.appearance),p.optBoolean("dynamicColors",true),p.optString("tagBlacklist"),p.optString("titleBlacklist"))
-        val libraries=mutableMapOf<String,Library>();val ls=o.optJSONObject("libraries")?:JSONObject();ls.keys().forEach { key -> val l=ls.getJSONObject(key);libraries[key]=Library(l.getString("username"),Platform.valueOf(l.getString("platform")),l.optJSONArray("favorites")?.objects()?.map(::readComic)?:emptyList(),l.optJSONArray("recommendations")?.objects()?.map(::readComic)?:emptyList(),l.optJSONArray("excluded")?.objects()?.map(::readComic)?:emptyList(),l.stringSet("hidden"),l.stringSet("disliked")) }
+        val d=Settings();val p=o.optJSONObject("settings")?:JSONObject();val settings=Settings(Platform.valueOf(p.optString("platform",d.platform.name)),migratedJMHosts(p.optString("jmHosts",d.jmHosts)),p.optString("imageHost",d.imageHost),p.optString("picaHost",d.picaHost),p.optString("proxyHost",d.proxyHost),p.optInt("proxyPort",d.proxyPort),p.optInt("concurrency",d.concurrency),p.optBoolean("remember",d.remember),p.optBoolean("autoDownload"),p.optBoolean("preview"),p.optString("appearance",d.appearance),p.optBoolean("dynamicColors",true),p.optString("tagBlacklist"),p.optString("titleBlacklist"),p.optBoolean("thumbnails"),p.optBoolean("onlinePreview"),p.optInt("brightness",3).coerceIn(1,3),p.optBoolean("pdfCategories"),p.optBoolean("downloadCodeEnabled"),p.optBoolean("favoritesCategorized"),p.optBoolean("recommendationsCategorized"))
+        val libraries=mutableMapOf<String,Library>();val ls=o.optJSONObject("libraries")?:JSONObject();ls.keys().forEach { key -> val l=ls.getJSONObject(key);libraries[key]=Library(l.getString("username"),Platform.valueOf(l.getString("platform")),l.optJSONArray("favorites")?.objects()?.map(::readComic)?:emptyList(),l.optJSONArray("recommendations")?.objects()?.map(::readComic)?:emptyList(),l.optJSONArray("excluded")?.objects()?.map(::readComic)?:emptyList(),l.stringSet("hidden"),l.stringSet("disliked"),loadedAt(l, "favorites"),loadedAt(l, "recommendations")) }
         val jobs=o.optJSONArray("jobs")?.objects()?.map { j->DownloadTask(j.getString("id"),j.getString("owner"),readComic(j.getJSONObject("comic")),Phase.valueOf(j.getString("phase")),j.optJSONArray("pages")?.objects()?.map(::readPage)?:emptyList(),j.optJSONArray("done")?.let { a->(0 until a.length()).map{a.getInt(it)}.toSet() }?:emptySet(),j.optInt("rendered"),j.optString("output"),j.optLong("created"),j.optString("error"),j.optBoolean("approved")) }?:emptyList()
-        return AppState(settings=settings,owner=o.optString("owner"),libraries=libraries,jobs=jobs)
+        val blockedPDFs = o.optJSONObject("pdfBlacklist") ?: JSONObject()
+        return AppState(pdfBlacklist=blockedPDFs.keys().asSequence().associateWith { readComic(blockedPDFs.getJSONObject(it)) },settings=settings,owner=o.optString("owner"),libraries=libraries,jobs=jobs,pinnedPDFs=o.stringSet("pinnedPDFs"),favoritePDFs=o.stringSet("favoritePDFs"))
     }
 }
