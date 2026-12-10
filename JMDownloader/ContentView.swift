@@ -29,7 +29,7 @@ struct ContentView: View {
             }
             .sheet(isPresented: $settings) { SettingsView(store: store) }
             .navigationDestination(isPresented: Binding(get: { authorPage != nil }, set: { if !$0 { authorPage = nil } })) {
-                if let authorPage { ComicAuthorView(store: store, comic: authorPage.comic) }
+                if let authorPage { ComicAuthorView(store: store, comic: authorPage.comic, showsSavedAuthors: authorPage.savedAuthors) }
             }
             .onChangeCompat(of: store.account) { _, _ in resetPages() }
             .onChangeCompat(of: store.platform) { _, _ in resetPages() }
@@ -57,7 +57,8 @@ struct ContentView: View {
                         } else {
                             LibraryModuleView(store: store, pageState: pageStates[item]!, tab: item, isActive: item == tab,
                                               bottomInset: bottomInset, onSettings: { settings = true },
-                                              onAuthor: { authorPage = ComicAuthorPage(comic: $0) })
+                                              onAuthor: { authorPage = ComicAuthorPage(comic: $0) },
+                                              onSavedAuthors: { authorPage = ComicAuthorPage(comic: nil, savedAuthors: true) })
                         }
                     }.tint(store.preferences.accent).environment(\.appLayout, layout)
                         .tag(item).accessibilityHidden(item != tab)
@@ -109,6 +110,7 @@ struct ContentView: View {
 
 private struct ComicAuthorPage {
     let comic: Comic?
+    var savedAuthors = false
 }
 
 // GeometryReader's safe area includes the keyboard. Floating notices need the
@@ -164,6 +166,7 @@ private struct LibraryModuleView: View {
     let bottomInset: CGFloat
     let onSettings: () -> Void
     let onAuthor: (Comic) -> Void
+    let onSavedAuthors: () -> Void
     private var folder: String {
         get { pageState.folder }
         nonmutating set { pageState.folder = newValue }
@@ -418,7 +421,11 @@ private struct LibraryModuleView: View {
                         ForEach(folders, id: \.self) { item in
                             Button(item) { exitSearch(); folder = item }
                         }
+                        Divider()
+                        AppButton("已收藏的作者", systemImage: "person.2", action: onSavedAuthors)
+                            .accessibilityIdentifier("savedAuthors")
                     } label: { Label(folder == "全部收藏夹" ? "收藏夹" : folder, systemImage: "folder").lineLimit(1) }
+                    .menuOrder(.fixed)
                 }.equatable()
             }
             Spacer(minLength: 0)

@@ -404,7 +404,6 @@ struct PDFLibraryView: View {
                     ContinuousPDFReader(url: file.url).navigationTitle(file.title).navigationBarTitleDisplayMode(.inline)
                         .toolbarBackground(.automatic, for: .navigationBar)
                         .toolbarColorScheme(store.preferences.colorScheme, for: .navigationBar)
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button { sheet = nil } label: { Text("完成").foregroundStyle(.primary) }.tint(.primary) } }
                 }.presentationDragIndicator(.visible)
                 case .details(let file): PDFCoverDetails(file: file)
                 case .downloadCode(let share): DownloadCodeShareView(share: share)
@@ -773,12 +772,59 @@ private struct PDFCoverDetails: View {
     }
 }
 
+private struct ReaderPageBounds: PreferenceKey {
+    static var defaultValue: [Int: CGRect] { [:] }
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
 private struct ContinuousPDFReader: View {
     let url: URL
+    @AppStorage("pdfRememberPage") private var rememberPage = false
+    @State private var currentPage = 0
+    @State private var restored = false
+    @State private var jumpTarget: Int?
+    @Environment(\.scenePhase) private var phase
+    private var bookmarkKey: String { "pdfPage:" + url.lastPathComponent }
+
+    private func savePosition() {
+        guard rememberPage, restored, ratios.indices.contains(currentPage) else { return }
+        UserDefaults.standard.set(currentPage, forKey: bookmarkKey)
+    }
+
+    private func go(to index: Int, proxy: ScrollViewProxy) {
+        guard ratios.indices.contains(index) else { return }
+        jumpTarget = index
+        currentPage = index
+        proxy.scrollTo(index, anchor: .top)
+        savePosition()
+    }
+
+    private func readerMenu(_ proxy: ScrollViewProxy) -> some View {
+        Menu {
+            Toggle("页数记忆", isOn: $rememberPage)
+            Menu {
+                Picker("页数定位", selection: Binding(get: { currentPage }, set: { go(to: $0, proxy: proxy) })) {
+                    ForEach(ratios.indices, id: \.self) { index in
+                        Text(String(index + 1)).tag(index)
+                    }
+                }.pickerStyle(.inline)
+            } label: { Label("页数定位", systemImage: "list.number") }
+            .disabled(ratios.isEmpty)
+            Divider()
+            Button("关闭阅读") { dismiss() }
+        } label: { Image(systemName: "ellipsis").foregroundStyle(.primary) }
+        .menuOrder(.fixed)
+        .accessibilityLabel("更多")
+        .accessibilityIdentifier("pdfReaderMore")
+    }
+
     @Environment(\.dismiss) private var dismiss
     @State private var ratios: [CGFloat] = []
     @State private var failure: String?
     var body: some View {
+        ScrollViewReader { proxy in
         GeometryReader { geometry in
             Group {
                 if let failure {
@@ -797,12 +843,48 @@ private struct ContinuousPDFReader: View {
                                     .accessibilityElement(children: .ignore)
                                     .accessibilityLabel("漫画页面")
                                     .accessibilityIdentifier("pdfReaderPage-\(index)")
+                                    .background {
+                                        GeometryReader { page in
+                                            Color.clear.preference(key: ReaderPageBounds.self,
+                                                value: [index: page.frame(in: .named("pdfViewport"))])
+                                        }
+                                    }
+                                    .id(index)
                             }
                         }
                     }
                     .scrollIndicators(.hidden)
                     .pdfReaderTopFade()
                     .accessibilityIdentifier("pdfContinuousReader")
+                    .coordinateSpace(name: "pdfViewport")
+                    .onAppear {
+                        guard !restored else { return }
+                        restored = true
+                        if rememberPage {
+                            let page = UserDefaults.standard.integer(forKey: bookmarkKey)
+                            if page > 0 { go(to: min(page, ratios.count - 1), proxy: proxy) }
+                        }
+                    }
+                    .onPreferenceChange(ReaderPageBounds.self) { frames in
+                        guard restored else { return }
+                        let viewport = CGRect(origin: .zero, size: geometry.size)
+                        if let target = jumpTarget {
+                            guard let frame = frames[target], frame.intersects(viewport) else { return }
+                            jumpTarget = nil
+                            return
+                        }
+                        let visible = frames.filter { $0.value.intersects(viewport) }
+                        let page = visible.max { left, right in
+                            left.value.intersection(viewport).height < right.value.intersection(viewport).height
+                        }?.key
+                        if let page, currentPage != page {
+                            currentPage = page
+                            savePosition()
+                        }
+                    }
+                    .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in
+                        if jumpTarget != nil { jumpTarget = nil }
+                    })
                 }
             }
         }.background(.background)
@@ -819,6 +901,13 @@ private struct ContinuousPDFReader: View {
                     })
                     .accessibilityHidden(true)
             }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { readerMenu(proxy) } }
+            .onChangeCompat(of: rememberPage) { _, enabled in
+                if enabled { savePosition() }
+                else { UserDefaults.standard.removeObject(forKey: bookmarkKey) }
+            }
+            .onChangeCompat(of: phase) { _, value in if value != .active { savePosition() } }
+            .onDisappear { savePosition() }
             .task(id: url) {
                 do {
                     let pages = try await PDFPageLayout.aspectRatios(url: url)
@@ -828,6 +917,7 @@ private struct ContinuousPDFReader: View {
                 catch is CancellationError { }
                 catch { failure = error.localizedDescription }
             }
+        }
     }
 }
 

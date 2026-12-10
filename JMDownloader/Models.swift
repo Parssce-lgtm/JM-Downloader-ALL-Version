@@ -252,6 +252,7 @@ struct Library: Codable, Sendable {
     var cachedRecommendationOrder: RecommendationSort? = nil
     var favoritesLoadedAt: Date? = nil
     var recommendationsLoadedAt: Date? = nil
+    var savedAuthors: [String]? = nil
 }
 
 struct AppSnapshot: Codable, Sendable {

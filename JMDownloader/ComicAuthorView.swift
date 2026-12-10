@@ -3,6 +3,39 @@ import SwiftUI
 struct ComicAuthorView: View {
     @ObservedObject var store: AppStore
     let comic: Comic?
+    var showsSavedAuthors = false
+    private var owner: String? {
+        if showsSavedAuthors { return store.account.isEmpty ? nil : store.account }
+        return comic.flatMap { store.accountForComics(on: $0.source) }
+    }
+    private var savedAuthors: [String] {
+        guard let owner else { return [] }
+        return store.libraries[owner]?.savedAuthors ?? []
+    }
+
+    private func toggleSavedAuthor() {
+        guard let owner, !selectedAuthor.isEmpty else { return }
+        let old = savedAuthors
+        var updated = old
+        if let index = updated.firstIndex(of: selectedAuthor) { updated.remove(at: index) }
+        else { updated.append(selectedAuthor) }
+        store.libraries[owner, default: Library()].savedAuthors = updated
+        if !store.persist() { store.libraries[owner]?.savedAuthors = old }
+    }
+
+    private func syncSavedAuthors() {
+        guard showsSavedAuthors else { return }
+        authors = savedAuthors
+        if !authors.contains(selectedAuthor) {
+            requestID = UUID()
+            works = []
+            page = 0
+            hasMore = false
+            failure = nil
+            selectedAuthor = authors.first ?? ""
+            loading = !selectedAuthor.isEmpty
+        }
+    }
     @Environment(\.dismiss) private var dismiss
     @State private var authors: [String] = []
     @State private var selectedAuthor = ""
@@ -18,16 +51,68 @@ struct ComicAuthorView: View {
     @State private var requestID = UUID()
 
     var body: some View {
+        authorList
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle(showsSavedAuthors ? "已收藏的作者" : (selectedAuthor.isEmpty ? "作者信息" : selectedAuthor))
+        .toolbar { authorToolbar }
+        .onChangeCompat(of: savedAuthors) { _, _ in syncSavedAuthors() }
+        .navigationBarTitleDisplayMode(.inline)
+        .tint(.primary)
+        .task(id: retry) {
+            if selectedAuthor.isEmpty { await loadAuthors() }
+            else { await loadWorks(by: selectedAuthor, replacing: false) }
+        }
+        .task(id: selectedAuthor) {
+            guard !selectedAuthor.isEmpty else { return }
+            await loadWorks(by: selectedAuthor, replacing: true)
+        }
+        .sheet(item: $onlineComic) { OnlineComicReader(store: store, comic: $0) }
+        .sheet(item: $detailComic) { CoverPreview(comic: $0, preferences: store.preferences) }
+        .alert("是否下载该漫画？", isPresented: Binding(
+            get: { excludedDownload != nil }, set: { if !$0 { excludedDownload = nil } }
+        ), presenting: excludedDownload) { work in
+            Button("确认") { download(work, confirmed: true) }
+        } message: { _ in
+            Text("该漫画在黑名单中")
+        }
+    }
+
+    @ToolbarContentBuilder private var authorToolbar: some ToolbarContent {
+        if showsSavedAuthors && !authors.isEmpty {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Menu {
+                    Picker("切换作者", selection: $selectedAuthor) {
+                        ForEach(authors, id: \.self) { name in Text(name).tag(name) }
+                    }.pickerStyle(.inline)
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(selectedAuthor).lineLimit(1).truncationMode(.tail).frame(maxWidth: 72)
+                        Image(systemName: "chevron.down").font(.caption)
+                    }
+                }.accessibilityLabel("切换作者，当前为" + selectedAuthor)
+            }
+        }
+        if !selectedAuthor.isEmpty && owner != nil {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                let saved = savedAuthors.contains(selectedAuthor)
+                Button(action: toggleSavedAuthor) {
+                    Image(systemName: saved ? "star.fill" : "star")
+                }.accessibilityLabel(saved ? "取消收藏作者" : "收藏作者")
+            }
+        }
+    }
+
+    private var authorList: some View {
         GeometryReader { geometry in
             let layout = AppLayout(width: geometry.size.width, height: geometry.size.height)
             let thumbnails = store.preferences.thumbnailPreviewEnabled == true
-            let owner = comic.flatMap { store.accountForComics(on: $0.source) }
+            let owner = self.owner
             let jobs = Dictionary(store.jobs.lazy.filter { $0.owner == owner }.map {
                 (DownloadCatalog.key($0.comic), $0)
             }, uniquingKeysWith: { $0.state.sortPriority <= $1.state.sortPriority ? $0 : $1 })
             ScrollView {
                 LazyVStack(spacing: 9) {
-                    if authors.count > 1 {
+                    if !showsSavedAuthors && authors.count > 1 {
                         Picker("作者", selection: $selectedAuthor) {
                             ForEach(authors, id: \.self) { Text($0).tag($0) }
                         }
@@ -52,6 +137,7 @@ struct ComicAuthorView: View {
                 .frame(maxWidth: layout.contentWidth)
                 .frame(maxWidth: .infinity)
             }
+            .id(selectedAuthor)
             .scrollIndicators(.hidden)
             .refreshable {
                 guard !loading else { return }
@@ -67,40 +153,19 @@ struct ComicAuthorView: View {
                     }
             )
         }
-        .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle(selectedAuthor.isEmpty ? "作者信息" : selectedAuthor)
-        .navigationBarTitleDisplayMode(.inline)
-        .tint(.primary)
-        .task(id: retry) {
-            if selectedAuthor.isEmpty { await loadAuthors() }
-            else { await loadWorks(by: selectedAuthor, replacing: false) }
-        }
-        .task(id: selectedAuthor) {
-            guard !selectedAuthor.isEmpty else { return }
-            await loadWorks(by: selectedAuthor, replacing: true)
-        }
-        .sheet(item: $onlineComic) { OnlineComicReader(store: store, comic: $0) }
-        .sheet(item: $detailComic) { CoverPreview(comic: $0, preferences: store.preferences) }
-        .alert("是否下载该漫画？", isPresented: Binding(
-            get: { excludedDownload != nil }, set: { if !$0 { excludedDownload = nil } }
-        ), presenting: excludedDownload) { work in
-            Button("确认") { download(work, confirmed: true) }
-        } message: { _ in
-            Text("该漫画在黑名单中")
-        }
     }
 
     private var status: some View {
         LibraryStatusMessage(
             state: loading ? .loading : (failure == nil ? .empty : .failed),
-            title: loading ? "正在加载" : (failure == nil ? "暂无漫画作品" : "加载失败"),
+            title: loading ? "正在加载" : (failure != nil ? "加载失败" : (showsSavedAuthors && authors.isEmpty ? "暂无已收藏的作者" : "暂无漫画作品")),
             identifier: "authorLibraryStatus"
         ) {
             if !loading, let failure {
                 Text(failure)
-                if comic != nil { Button("重试") { retry += 1 } }
+                if comic != nil || showsSavedAuthors { Button("重试") { retry += 1 } }
             } else if !loading && authors.isEmpty {
-                Text("平台未提供作者信息")
+                Text(showsSavedAuthors ? "在作者主页点击星标即可收藏" : "平台未提供作者信息")
             }
         }
     }
@@ -187,6 +252,7 @@ struct ComicAuthorView: View {
         loading = true
         failure = nil
         defer { if !Task.isCancelled && selectedAuthor.isEmpty { loading = false } }
+        if showsSavedAuthors { syncSavedAuthors(); return }
         guard let comic else {
             failure = "这个 PDF 没有关联的平台漫画。"
             return
@@ -240,7 +306,7 @@ struct ComicAuthorView: View {
     @MainActor private func withSession<Value: Sendable>(
         _ operation: (any ComicAPI) async throws -> Value
     ) async throws -> Value {
-        guard let source = comic?.source, let owner = store.accountForComics(on: source),
+        guard let owner,
               let api = store.clients[owner] else {
             throw JMError.message("请先登录 \(comic?.source.label ?? "漫画平台")。")
         }

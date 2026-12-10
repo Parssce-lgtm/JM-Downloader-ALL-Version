@@ -62,7 +62,7 @@ final class NativeControlsPDFTests: XCTestCase {
             XCTAssertTrue(file.waitForExistence(timeout: 10)); file.tap()
             let scroll = app.scrollViews["pdfContinuousReader"]
             XCTAssertTrue(scroll.waitForExistence(timeout: 10))
-            let bar = app.navigationBars.containing(.button, identifier: "完成").firstMatch
+            let bar = app.navigationBars.containing(.button, identifier: "pdfReaderMore").firstMatch
             XCTAssertTrue(bar.waitForExistence(timeout: 5))
             capture(app, dark ? "pdf-dark-native-header" : "pdf-light-native-header")
             // Average the navigation bar, rather than reading an app-provided
@@ -82,7 +82,8 @@ final class NativeControlsPDFTests: XCTestCase {
             XCTAssertTrue(file.isHittable)
             file.tap()
             XCTAssertTrue(scroll.waitForExistence(timeout: 10))
-            app.buttons["完成"].tap()
+            app.buttons["pdfReaderMore"].tap()
+            app.buttons["关闭阅读"].tap()
             XCTAssertTrue(file.waitForExistence(timeout: 5))
             let openSearch = app.buttons["openLocalPDFSearch"]
             openSearch.tap()
