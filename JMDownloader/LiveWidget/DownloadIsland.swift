@@ -22,8 +22,6 @@ struct DownloadIsland: Widget {
                             Text("下载完成").font(.headline)
                             Spacer()
                         } else {
-                            Image(systemName: context.state.symbol)
-                                .accessibilityHidden(true)
                             Group {
                                 if let data = context.state.cover, let cover = UIImage(data: data) {
                                     Image(uiImage: cover).resizable().scaledToFill()
@@ -31,13 +29,16 @@ struct DownloadIsland: Widget {
                             }
                             .frame(width: 36, height: 48)
                             .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .offset(y: -6)
                             .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(context.state.title ?? "漫画下载").font(.headline).lineLimit(2)
                                 Text(context.state.stage?.label ?? "正在下载").font(.caption).foregroundStyle(.secondary)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        status(context.state).fixedSize(horizontal: true, vertical: false)
+                        status(context.state)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .offset(y: context.state.finished ? 0 : -6)
                     }.accessibilityElement(children: .combine)
                 }
             } compactLeading: {

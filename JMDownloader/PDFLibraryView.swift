@@ -803,7 +803,10 @@ private struct ContinuousPDFReader: View {
 
     private func readerMenu(_ proxy: ScrollViewProxy) -> some View {
         Menu {
-            Toggle("页数记忆", isOn: $rememberPage)
+            Button { rememberPage.toggle() } label: {
+                Label("页数记忆", systemImage: rememberPage ? "checkmark" : "bookmark")
+            }
+            .accessibilityValue(rememberPage ? "已开启" : "已关闭")
             Menu {
                 Picker("页数定位", selection: Binding(get: { currentPage }, set: { go(to: $0, proxy: proxy) })) {
                     ForEach(ratios.indices, id: \.self) { index in
@@ -813,7 +816,7 @@ private struct ContinuousPDFReader: View {
             } label: { Label("页数定位", systemImage: "list.number") }
             .disabled(ratios.isEmpty)
             Divider()
-            Button("关闭阅读") { dismiss() }
+            Button { dismiss() } label: { Label("关闭阅读", systemImage: "xmark") }
         } label: { Image(systemName: "ellipsis").foregroundStyle(.primary) }
         .menuOrder(.fixed)
         .accessibilityLabel("更多")
