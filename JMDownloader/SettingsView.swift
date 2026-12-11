@@ -32,7 +32,7 @@ struct SettingsView: View {
                         .accessibilityIdentifier("developerSettings")
                 }
                 Section(tr("关于")) {
-                    LabeledContent(tr("版本"), value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1.8.0"))")
+                    LabeledContent(tr("版本"), value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1.8.1"))")
                     LabeledContent(tr("系统"), value: AppAppearance.systemDescription)
                     NavigationLink(tr("第三方许可")) {
                         ScrollView {
@@ -77,7 +77,7 @@ struct CacheSettingsView: View {
     var body: some View {
         Form {
             Section(tr("封面缓存")) {
-                LabeledContent(tr("占用空间"), value: ByteCountFormatter.string(fromByteCount: store.coverCacheBytes, countStyle: .file))
+                LabeledContent(tr("占用空间"), value: store.coverCacheBytes.formatted(.byteCount(style: .file).locale(Locale(identifier: AppLanguage.current.rawValue))))
                 Button(clearing ? tr("正在清理…") : tr("清理封面缓存")) {
                     clearing = true
                     Task {
@@ -113,7 +113,6 @@ struct CacheSettingsView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             DownloadUsageSection(store: store)
-            SearchCacheSection()
         }.navigationTitle(tr("缓存与下载目录")).navigationBarTitleDisplayMode(.inline).task { await store.updateCacheSize() }
             .onAppear { notice = ""; onlineNotice = "" }
     }

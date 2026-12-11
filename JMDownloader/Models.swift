@@ -68,13 +68,13 @@ extension ComicAPI {
     }
     func favorites(progress: @escaping LibraryProgressHandler) async throws -> [Comic] {
         let comics = try await favorites()
-        await progress(.init(stage: tr("收藏加载完成"), fraction: 1, completed: comics.count, total: comics.count))
+        await progress(.init(stage: "收藏加载完成", fraction: 1, completed: comics.count, total: comics.count))
         return comics
     }
     func recommendations(from favorites: [Comic], sort: RecommendationSort, preferredTags: [String], blacklist: [String], progress: @escaping LibraryProgressHandler, results: @escaping LibraryResultsHandler) async throws -> [Comic] {
         let comics = try await recommendations(from: favorites, sort: sort, preferredTags: preferredTags, blacklist: blacklist)
         await results(comics)
-        await progress(.init(stage: tr("推荐加载完成"), fraction: 1, completed: comics.count, total: comics.count))
+        await progress(.init(stage: "推荐加载完成", fraction: 1, completed: comics.count, total: comics.count))
         return comics
     }
     func savedSession() async -> ServiceSession? { nil }

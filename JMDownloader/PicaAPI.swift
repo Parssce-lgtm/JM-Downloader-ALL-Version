@@ -167,10 +167,10 @@ actor PicaAPI: ComicAPI {
     func favorites() async throws -> [Comic] { try await favorites(progress: { _ in }) }
     func favorites(progress: @escaping LibraryProgressHandler) async throws -> [Comic] {
         let first = try await favoritePage(1)
-        await progress(.step(tr("读取收藏分页"), 1, first.pages))
+        await progress(.step("读取收藏分页", 1, first.pages))
         let remaining = first.pages > 1 ? Array(2...first.pages) : []
         let rest = try await ConcurrentLoad.map(remaining, onValue: { _, _, count in
-            await progress(.step(tr("读取收藏分页"), count + 1, first.pages))
+            await progress(.step("读取收藏分页", count + 1, first.pages))
         }) { try await self.favoritePage($0).comics }
         var seen = Set<String>()
         for page in [first.comics] + rest {

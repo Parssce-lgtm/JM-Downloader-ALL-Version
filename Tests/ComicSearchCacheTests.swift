@@ -2,6 +2,24 @@ import XCTest
 @testable import JMDownloader
 
 final class ComicSearchCacheTests: XCTestCase {
+    func testSizeOrderAndIndividualRemoval() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cache = ComicSearchCache(directory: root)
+        for name in ["a", "zzz"] {
+            let comics = [Comic(id: "1", title: String(repeating: name, count: 100))]
+            let record = ComicSearchCache.Record(label: name, comics: comics, page: 1, hasMore: false, emptyBatches: 0)
+            try await cache.save(owner: "one", query: .text(name), record: record, expectedRevision: 0)
+        }
+        let rows = await cache.entries()
+        XCTAssertEqual(rows.map(\.label), ["zzz", "a"])
+        let first = try XCTUnwrap(rows.first)
+        try await cache.remove(first.id)
+        let remaining = await cache.entries()
+        XCTAssertEqual(remaining.map(\.label), ["a"])
+        XCTAssertEqual(remaining.first?.bytes, rows.last?.bytes)
+    }
+
     func testPersistencePaginationAndAccountIsolation() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -63,7 +63,10 @@ actor ComicSearchCache {
             guard file.pathExtension == "json", let data = try? Data(contentsOf: file),
                   let record = try? JSONDecoder().decode(Record.self, from: data) else { return nil }
             return Entry(id: file.deletingPathExtension().lastPathComponent, label: record.label, bytes: Int64(data.count))
-        }.sorted { $0.label == $1.label ? $0.id < $1.id : $0.label < $1.label }
+        }.sorted {
+            if $0.bytes != $1.bytes { return $0.bytes > $1.bytes }
+            return $0.label == $1.label ? $0.id < $1.id : $0.label < $1.label
+        }
     }
 
     func remove(_ id: String) throws {

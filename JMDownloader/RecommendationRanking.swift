@@ -34,9 +34,9 @@ enum RecommendationRanking {
         // valid tastes; transport and session failures still fail the refresh.
         let cached = unique.filter { $0.tagsVerified == true }
         let missing = unique.filter { $0.tagsVerified != true }
-        await progress(.step(missing.isEmpty ? tr("复用收藏标签") : tr("读取收藏标签"), cached.count, unique.count, to: 0.4))
+        await progress(.step(missing.isEmpty ? "复用收藏标签" : "读取收藏标签", cached.count, unique.count, to: 0.4))
         let loaded = try await ConcurrentLoad.map(missing, limit: detailConcurrency, onValue: { _, _, count in
-            await progress(.step(tr("读取收藏标签"), cached.count + count, unique.count, to: 0.4))
+            await progress(.step("读取收藏标签", cached.count + count, unique.count, to: 0.4))
         }) { comic -> Comic? in
             do { return try await detail(comic) }
             catch is RecommendationDetailUnavailable { return nil }
@@ -60,7 +60,7 @@ enum RecommendationRanking {
         // Independent seed searches can fail independently. Never swallow an
         // expired session or cancellation, and report failure if every seed fails.
         let searches = try await ConcurrentLoad.map(Array(seeds), onValue: { _, _, count in
-            await progress(.step(tr("检索收藏标签"), count, seeds.count, from: 0.4, to: 0.55))
+            await progress(.step("检索收藏标签", count, seeds.count, from: 0.4, to: 0.55))
         }) { tag -> Result<[Comic], Error> in
             do { return .success(try await search(tag)) }
             catch is CancellationError { throw CancellationError() }
@@ -80,7 +80,7 @@ enum RecommendationRanking {
         var lastPublishedCount = 0
         var lastPublished = Date.distantPast
         let checked = try await ConcurrentLoad.map(uniqueCandidates, limit: detailConcurrency, onValue: { index, check, count in
-            await progress(.step(tr("核验推荐漫画"), count, uniqueCandidates.count, from: 0.55))
+            await progress(.step("核验推荐漫画", count, uniqueCandidates.count, from: 0.55))
             guard case .success(let full) = check, !blocked(full, blacklist: blacklist) else { return }
             let allTags = tags(full)
             let matched = allTags.filter { weights[$0] != nil }.sorted {
@@ -89,7 +89,7 @@ enum RecommendationRanking {
             guard !matched.isEmpty else { return }
             let total = matched.reduce(0) { $0 + weights[$1, default: 0] }
             var item = full
-            item.reason = tr("收藏标签匹配：") + matched.prefix(3).joined(separator: tr("、"))
+            item.reason = "收藏标签匹配：" + matched.prefix(3).joined(separator: "、")
             candidates.append((item, Double(total) / sqrt(Double(max(1, allTags.count))), index))
             // Show the first valid item promptly, then batch updates so large JM
             // libraries do not reorder and rebuild all cards for every album.

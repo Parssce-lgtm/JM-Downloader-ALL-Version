@@ -148,7 +148,7 @@ struct ComicSearchState {
     var page = 0
     var hasMore = false
     var consecutiveEmptyBatches = 0
-    var load = LibraryLoadProgress(stage: tr("准备搜索"))
+    var load = LibraryLoadProgress(stage: "准备搜索")
     var failure: String?
     var failureKind: LibraryFailureKind?
 }

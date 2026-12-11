@@ -50,8 +50,8 @@ final class AppStore: ObservableObject {
         get { searchState().searching }
         set { searches[.general, default: ComicSearchState()].searching = newValue }
     }
-    @Published var favoriteLoad = LibraryLoadProgress(stage: tr("准备加载"))
-    @Published var recommendationLoad = LibraryLoadProgress(stage: tr("准备加载"))
+    @Published var favoriteLoad = LibraryLoadProgress(stage: "准备加载")
+    @Published var recommendationLoad = LibraryLoadProgress(stage: "准备加载")
     private(set) var recommendationStartedAt: Date?
     var searchLoad: LibraryLoadProgress {
         get { searchState().load }
@@ -440,7 +440,7 @@ final class AppStore: ObservableObject {
             refreshing = false; recommending = false; searching = false
             favoriteFailure = nil; recommendationFailure = nil; searchFailure = nil
         favoriteFailureKind = nil; recommendationFailureKind = nil; searchFailureKind = nil
-        favoriteLoad = .init(stage: tr("准备加载")); recommendationLoad = .init(stage: tr("准备加载")); searchLoad = .init(stage: tr("准备搜索"))
+        favoriteLoad = .init(stage: "准备加载"); recommendationLoad = .init(stage: "准备加载"); searchLoad = .init(stage: "准备搜索")
             if let previous = activeAccounts[target], previous != key { sessionPasswords[previous] = nil }
             sessionPasswords[key] = password
             clients[key] = api; activeAccounts[target] = key; account = key
@@ -466,7 +466,7 @@ final class AppStore: ObservableObject {
         refreshing = false; recommending = false; searching = false
         favoriteFailure = nil; recommendationFailure = nil; searchFailure = nil
         favoriteFailureKind = nil; recommendationFailureKind = nil; searchFailureKind = nil
-        favoriteLoad = .init(stage: tr("准备加载")); recommendationLoad = .init(stage: tr("准备加载")); searchLoad = .init(stage: tr("准备搜索"))
+        favoriteLoad = .init(stage: "准备加载"); recommendationLoad = .init(stage: "准备加载"); searchLoad = .init(stage: "准备搜索")
         recommendations = []; searchResults = []
         preferences.selectedPlatform = value
         account = activeAccounts[value] ?? ""
@@ -487,7 +487,7 @@ final class AppStore: ObservableObject {
         refreshing = false; recommending = false; searching = false
         favoriteFailure = nil; recommendationFailure = nil; searchFailure = nil
         favoriteFailureKind = nil; recommendationFailureKind = nil; searchFailureKind = nil
-        favoriteLoad = .init(stage: tr("准备加载")); recommendationLoad = .init(stage: tr("准备加载")); searchLoad = .init(stage: tr("准备搜索"))
+        favoriteLoad = .init(stage: "准备加载"); recommendationLoad = .init(stage: "准备加载"); searchLoad = .init(stage: "准备搜索")
         persist()
     }
     // Keep a useful snapshot across launches, including a successfully empty library.
@@ -503,12 +503,12 @@ final class AppStore: ObservableObject {
         guard freshFavorites else {
             refreshFavorites(silently: true); loadRecommendations(silently: true); return
         }
-        favoriteLoad = .init(stage: String(format: tr("收藏加载完成，共 %ld 部"), cached.favorites.count), fraction: 1)
+        favoriteLoad = .init(stage: "收藏加载完成，共 %ld 部", fraction: 1, resultCount: cached.favorites.count)
         let freshRecommendations = cached.recommendationsLoadedAt.map { now.timeIntervalSince($0) < 6 * 3600 } ?? false
         if freshRecommendations, cached.cachedRecommendationOrder == recommendationSort,
            let comics = cached.cachedRecommendations {
             recommendations = visibleRecommendations(comics)
-            recommendationLoad = .init(stage: String(format: tr("推荐加载完成，共 %ld 部"), recommendations.count), fraction: 1)
+            recommendationLoad = .init(stage: "推荐加载完成，共 %ld 部", fraction: 1, resultCount: recommendations.count)
         } else { loadRecommendations(silently: true) }
     }
 
@@ -517,7 +517,7 @@ final class AppStore: ObservableObject {
         // Invalidate a ranking already using old favorites. Its replacement waits
         // for this refresh, and reads the possibly renewed client afterwards.
         recommendationTask?.cancel(); recommendationID = UUID(); recommending = false
-        refreshing = true; favoriteFailure = nil; favoriteFailureKind = nil; favoriteLoad = .init(stage: tr("读取收藏分页"))
+        refreshing = true; favoriteFailure = nil; favoriteFailureKind = nil; favoriteLoad = .init(stage: "读取收藏分页")
         let owner = account, stamp = generation
         refreshTask = Task {
             defer { if stamp == generation { refreshing = false } }
@@ -535,7 +535,7 @@ final class AppStore: ObservableObject {
                 guard stamp == generation else { return }
                 libraries[owner, default: Library()].favorites = comics
                 libraries[owner]?.favoritesLoadedAt = Date()
-                favoriteLoad = .init(stage: String(format: tr("收藏加载完成，共 %ld 部"), comics.count), fraction: 1)
+                favoriteLoad = .init(stage: "收藏加载完成，共 %ld 部", fraction: 1, resultCount: comics.count)
                 persist()
                 if !recommending { loadRecommendations(silently: true) }
                 if preferences.autoDownload {
@@ -570,7 +570,7 @@ final class AppStore: ObservableObject {
         let blacklist = tagBlacklist
         recommendationStartedAt = Date()
         recommending = true; recommendationFailure = nil; recommendationFailureKind = nil
-        recommendationLoad = .init(stage: refreshing ? tr("等待收藏刷新") : tr("准备推荐"))
+        recommendationLoad = .init(stage: refreshing ? "等待收藏刷新" : "准备推荐")
         lastRecommendationProgress = .distantPast
         let stamp = generation, owner = account
         let pendingRefresh = refreshTask
@@ -603,7 +603,7 @@ final class AppStore: ObservableObject {
                 if comics.isEmpty && !seed.isEmpty { throw LibraryLoadFailure(kind: .load, message: tr("暂未加载出符合收藏标签的推荐漫画。")) }
                 if stamp == generation && requestID == recommendationID {
                     let visible = visibleRecommendations(comics)
-                    recommendationLoad = .init(stage: String(format: tr("推荐加载完成，共 %ld 部"), visible.count), fraction: 1)
+                    recommendationLoad = .init(stage: "推荐加载完成，共 %ld 部", fraction: 1, resultCount: visible.count)
                     recommendations = visible; libraries[owner]?.cachedRecommendations = comics; libraries[owner]?.cachedRecommendationOrder = order; libraries[owner]?.recommendationsLoadedAt = Date(); persist()
                 }
             } catch is CancellationError { } catch { if stamp == generation && requestID == recommendationID {
@@ -622,7 +622,7 @@ final class AppStore: ObservableObject {
         let requestID = UUID(); searchIDs[scope] = requestID
         var state = previous.query == query ? previous : ComicSearchState()
         state.query = query; state.searching = true; state.startedAt = Date(); state.failure = nil; state.failureKind = nil
-        state.load = .init(stage: tr("正在搜索"))
+        state.load = .init(stage: "正在搜索")
         searches[scope] = state
         guard let api = clients[account] else {
             searches[scope]?.searching = false; searches[scope]?.failure = tr("请先登录。"); searches[scope]?.failureKind = .load
@@ -643,7 +643,7 @@ final class AppStore: ObservableObject {
                     var restored = ComicSearchState()
                     restored.query = query; restored.results = cached.comics; restored.page = cached.page
                     restored.hasMore = cached.hasMore; restored.consecutiveEmptyBatches = cached.emptyBatches
-                    restored.load = .init(stage: String(format: tr("搜索完成，共 %ld 部"), cached.comics.count), fraction: 1)
+                    restored.load = .init(stage: "搜索完成，共 %ld 部", fraction: 1, resultCount: cached.comics.count)
                     searches[scope] = restored
                     return
                 }
@@ -661,7 +661,7 @@ final class AppStore: ObservableObject {
                 current.page = page
                 current.hasMore = batch.hasMore
                 current.consecutiveEmptyBatches = unique.isEmpty ? (page == 1 ? 1 : current.consecutiveEmptyBatches + 1) : 0
-                current.load = .init(stage: String(format: tr("搜索完成，共 %ld 部"), current.results.count), fraction: 1)
+                current.load = .init(stage: "搜索完成，共 %ld 部", fraction: 1, resultCount: current.results.count)
                 searches[scope] = current
                 if scope == .recommendations {
                     let record = ComicSearchCache.Record(label: value.trimmingCharacters(in: .whitespacesAndNewlines),

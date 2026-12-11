@@ -37,6 +37,7 @@ struct DownloadUsageSection: View {
                     }
                 }
             }.accessibilityIdentifier("downloadUsage")
+            SearchCacheSection()
         }
         .task(id: store.jobs.filter { $0.state == .completed }.map(\.id)) {
             if !store.scanningDownloads { store.scanDownloadDirectory() }

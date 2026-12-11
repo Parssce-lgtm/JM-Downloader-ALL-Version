@@ -19,6 +19,17 @@ final class DirectoryRegressionTests: XCTestCase {
         XCTAssertEqual(result.items.map(\.title), ["Comic", "Local"])
     }
 
+    func testExistingNoticesFollowLanguage() {
+        let notice = LibraryLoadProgress(stage: "收藏加载完成，共 %ld 部", fraction: 1, resultCount: 127)
+        XCTAssertEqual(notice.localizedStage(in: .english), "Favorites loaded: 127")
+        XCTAssertEqual(notice.localizedStage(in: .traditional), "收藏載入完成，共 127 部")
+        XCTAssertEqual(notice.localizedStage(in: .simplified), "收藏加载完成，共 127 部")
+        for language in AppLanguage.allCases {
+            let reason = language.recommendationReason("收藏标签匹配：A、B")
+            XCTAssertEqual(AppLanguage.simplified.recommendationReason(reason), "收藏标签匹配：A、B")
+        }
+    }
+
     func testInterfaceLanguages() {
         for language in AppLanguage.allCases where language != .simplified {
             for table in [AppLanguage.coreStrings, AppLanguage.libraryStrings, AppLanguage.settingsStrings, AppLanguage.messageStrings] {

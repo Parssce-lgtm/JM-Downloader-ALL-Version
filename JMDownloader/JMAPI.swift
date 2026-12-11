@@ -216,11 +216,11 @@ actor JMAPI: ComicAPI {
             let first = try await favoritePage(id, name: name, page: 1)
             knownPages += first.pages
             completedPages += 1
-            await progress(.step(tr("读取收藏分页"), completedPages, knownPages))
+            await progress(.step("读取收藏分页", completedPages, knownPages))
             let countBefore = completedPages, total = knownPages
             let remaining = first.pages > 1 ? Array(2...first.pages) : []
             let rest = try await ConcurrentLoad.map(remaining, onValue: { _, _, count in
-                await progress(.step(tr("读取收藏分页"), countBefore + count, total))
+                await progress(.step("读取收藏分页", countBefore + count, total))
             }) { try await self.favoritePage(id, name: name, page: $0) }
             completedPages += rest.count
             var signatures = Set<String>()

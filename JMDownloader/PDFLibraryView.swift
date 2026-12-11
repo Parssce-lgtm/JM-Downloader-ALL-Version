@@ -586,7 +586,7 @@ struct PDFLibraryView: View {
                 PDFPageImage(url: file.url, index: 0, width: 160).frame(width: 48, height: 68).clipped().clipShape(RoundedRectangle(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 6) {
                     Text(file.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
-                    Text(ByteCountFormatter.string(fromByteCount: file.bytes, countStyle: .file)).font(.caption).foregroundStyle(.secondary)
+                    Text(file.bytes.formatted(.byteCount(style: .file).locale(Locale(identifier: AppLanguage.current.rawValue)))).font(.caption).foregroundStyle(.secondary)
                     Text(file.date, style: .date).font(.caption2).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
@@ -760,7 +760,7 @@ private struct PDFCoverDetails: View {
                         if !file.tags.isEmpty { Text(file.tags.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary) }
                         Text(file.url.lastPathComponent).font(.footnote).foregroundStyle(.secondary)
                         HStack {
-                            Text(ByteCountFormatter.string(fromByteCount: file.bytes, countStyle: .file))
+                            Text(file.bytes.formatted(.byteCount(style: .file).locale(Locale(identifier: AppLanguage.current.rawValue))))
                             Spacer()
                             Text(file.date, style: .date)
                         }.font(.footnote).foregroundStyle(.secondary)

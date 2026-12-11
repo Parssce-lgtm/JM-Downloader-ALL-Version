@@ -48,6 +48,32 @@ enum AppLanguage: String, CaseIterable {
 
 func tr(_ text: String) -> String { AppLanguage.current.translated(text) }
 
+extension AppLanguage {
+    private static let savedMessageKeys: [String: String] = {
+        var result = [String: String]()
+        for (key, values) in messageStrings where !key.contains("%") {
+            for value in values where result[value] == nil { result[value] = key }
+        }
+        return result
+    }()
+
+    func savedMessage(_ text: String) -> String {
+        translated(Self.savedMessageKeys[text] ?? text)
+    }
+
+    func recommendationReason(_ reason: String) -> String {
+        let key = "收藏标签匹配："
+        for previous in Self.allCases {
+            let prefix = previous.translated(key)
+            if reason.hasPrefix(prefix) {
+                let tags = String(reason.dropFirst(prefix.count)).components(separatedBy: previous.translated("、"))
+                return translated(key) + tags.joined(separator: translated("、"))
+            }
+        }
+        return savedMessage(reason)
+    }
+}
+
 func folderName(_ name: String) -> String {
     name == "默认收藏" || name == "PicACG 收藏" ? tr(name) : name
 }

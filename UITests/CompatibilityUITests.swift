@@ -48,7 +48,7 @@ final class CompatibilityUITests: XCTestCase {
         }
         app.buttons["settings"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
-        let version = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1.8.0 (Build 1.8.0)")).firstMatch
+        let version = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1.8.0 (Build 1.8.1)")).firstMatch
         for _ in 0..<3 where !version.exists { app.swipeUp() }
         XCTAssertTrue(version.waitForExistence(timeout: 5))
         for _ in 0..<3 where !app.buttons["tagBlacklist"].isHittable { app.swipeDown() }

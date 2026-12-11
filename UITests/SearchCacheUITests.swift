@@ -42,6 +42,9 @@ final class SearchCacheUITests: XCTestCase {
         XCTAssertFalse(app.buttons["pdfCategory-漫画推荐:other"].exists)
         app.buttons["settings"].tap()
         app.buttons["cacheSettings"].tap()
+        let cacheLink = app.buttons["searchCacheUsage"]
+        for _ in 0..<4 where !cacheLink.isHittable { app.swipeUp() }
+        cacheLink.tap()
         let cacheRow = app.buttons[query]
         for _ in 0..<4 where !cacheRow.isHittable { app.swipeUp() }
         XCTAssertTrue(cacheRow.waitForExistence(timeout: 5))

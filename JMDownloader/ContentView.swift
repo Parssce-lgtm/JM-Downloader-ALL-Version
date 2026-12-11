@@ -565,7 +565,7 @@ private struct LibraryModuleView: View {
                 .accessibilityIdentifier("cover-" + comic.id)
             VStack(alignment: .leading, spacing: 5) {
                 Text(comic.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                Text(comic.reason.isEmpty ? comic.reference : tr(comic.reason)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                Text(comic.reason.isEmpty ? comic.reference : AppLanguage.current.recommendationReason(comic.reason)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
             if mode == .none {
@@ -682,7 +682,7 @@ private struct LibraryModuleView: View {
                     Spacer()
                     Text(tr(job.progressLabel)).accessibilityIdentifier("jobProgressLabel-" + job.comic.id)
                 }.font(.caption2).monospacedDigit()
-                if !job.message.isEmpty { Text(tr(job.message)).font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
+                if !job.message.isEmpty { Text(AppLanguage.current.savedMessage(job.message)).font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
             }
         }.padding(12).frame(minHeight: 92).modifier(ComicCardStyle())
             .accessibilityElement(children: .contain).accessibilityIdentifier("jobCard-" + job.comic.id)
@@ -940,12 +940,13 @@ struct ComicCardStyle: ViewModifier {
     @ObservedObject var store: AppStore
     @ObservedObject var favorites: LibraryPageState
     @ObservedObject var recommendations: LibraryPageState
+    @AppStorage(AppLanguage.key) private var language = AppLanguage.simplified.rawValue
     let tab: LibraryTab
     let isVisible: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         ZStack {
-            noticeText(tab)
+            noticeText(tab).id(language)
         }.foregroundStyle(.primary).frame(maxWidth: .infinity).frame(height: 66)
             .contentShape(Capsule())
             .modifier(NoticeCapsuleStyle(transparent: true))
@@ -980,8 +981,8 @@ struct ComicCardStyle: ViewModifier {
         let failure = state.globalSearch ? search.failure : (page == .favorites ? store.favoriteFailure : (store.recommendationFailure ?? store.favoriteFailure))
         let kind = !store.connected ? LibraryFailureKind.load : (state.globalSearch ? search.failureKind : (page == .favorites ? store.favoriteFailureKind : (store.recommendationFailureKind ?? store.favoriteFailureKind))) ?? .load
         let busy = store.signingIn || (state.globalSearch ? search.searching : (page == .favorites ? store.refreshing : (store.recommending || store.refreshing)))
-        return failure.map { (kind == .network ? tr("网络已断开 · ") : tr("加载失败 · ")) + tr($0) }
-            ?? (busy ? tr(progress.text) : (progress.fraction == 1 ? tr(progress.stage) : tr("准备就绪")))
+        return failure.map { (kind == .network ? tr("网络已断开 · ") : tr("加载失败 · ")) + AppLanguage.current.savedMessage($0) }
+            ?? (busy ? progress.text : (progress.fraction == 1 ? progress.stage : tr("准备就绪")))
     }
 }
 
@@ -1043,7 +1044,7 @@ struct CoverPreview: View {
                     Text(comic.title).font(.title2.bold())
                     Text(comic.reference).font(.subheadline).foregroundStyle(.secondary)
                     if !comic.tags.isEmpty { Text(comic.tags.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary) }
-                    HStack { Label(comic.folders.map(folderName).joined(separator: tr("、")), systemImage: "folder"); Spacer(); Text(tr(comic.reason)).foregroundStyle(.secondary) }.font(.footnote)
+                    HStack { Label(comic.folders.map(folderName).joined(separator: tr("、")), systemImage: "folder"); Spacer(); Text(AppLanguage.current.recommendationReason(comic.reason)).foregroundStyle(.secondary) }.font(.footnote)
                 }.padding().frame(maxWidth: 600).frame(maxWidth: .infinity)
             }
             }.navigationTitle(tr("封面详情")).navigationBarTitleDisplayMode(.inline)
