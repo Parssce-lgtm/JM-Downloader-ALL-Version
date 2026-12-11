@@ -78,26 +78,27 @@ struct ComicAuthorView: View {
     }
 
     @ToolbarContentBuilder private var authorToolbar: some ToolbarContent {
-        if showsSavedAuthors && !authors.isEmpty {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Menu {
-                    Picker("切换作者", selection: $selectedAuthor) {
-                        ForEach(authors, id: \.self) { name in Text(name).tag(name) }
-                    }.pickerStyle(.inline)
-                } label: {
-                    HStack(spacing: 3) {
-                        Text(selectedAuthor).lineLimit(1).truncationMode(.tail).frame(maxWidth: 72)
-                        Image(systemName: "chevron.down").font(.caption)
-                    }
-                }.accessibilityLabel("切换作者，当前为" + selectedAuthor)
-            }
-        }
         if !selectedAuthor.isEmpty && owner != nil {
             ToolbarItem(placement: .navigationBarTrailing) {
-                let saved = savedAuthors.contains(selectedAuthor)
-                Button(action: toggleSavedAuthor) {
-                    Image(systemName: saved ? "star.fill" : "star")
-                }.accessibilityLabel(saved ? "取消收藏作者" : "收藏作者")
+                if showsSavedAuthors {
+                    Menu {
+                        AppButton("取消收藏", systemImage: "star.slash", action: toggleSavedAuthor)
+                        Menu {
+                            Picker("查看其他作者", selection: $selectedAuthor) {
+                                ForEach(authors, id: \.self) { name in Text(name).tag(name) }
+                            }.pickerStyle(.inline)
+                        } label: { Label("查看其他作者", systemImage: "person.2") }
+                        .disabled(authors.count < 2)
+                    } label: { Image(systemName: "ellipsis").foregroundStyle(.primary) }
+                    .menuOrder(.fixed)
+                    .accessibilityLabel("更多")
+                    .accessibilityIdentifier("savedAuthorsMore")
+                } else {
+                    let saved = savedAuthors.contains(selectedAuthor)
+                    Button(action: toggleSavedAuthor) {
+                        Image(systemName: saved ? "star.fill" : "star")
+                    }.accessibilityLabel(saved ? "取消收藏作者" : "收藏作者")
+                }
             }
         }
     }
@@ -186,10 +187,10 @@ struct ComicAuthorView: View {
             .contextMenu {
                 StableControl(key: ComicContextMenuState(owner: ObjectIdentifier(store), account: store.account, comic: work, reference: "author", flags: [job?.state.isRunning == true, store.isDownloaded(work), store.scanningDownloads, store.isComicBlacklisted(work)])) {
                     AppButton("下载", systemImage: "arrow.down") { download(work) }
-                        .disabled(job?.state.isRunning == true || store.isDownloaded(work) || store.scanningDownloads)
+                        .disabled(job?.state.isRunning == true || store.isDownloaded(work))
                     AppButton("在线预览", systemImage: "book") { onlineComic = work }
-                    AppButton("拉入黑名单", systemImage: "nosign") { store.addToBlacklist([work]) }
-                        .disabled(store.isComicBlacklisted(work))
+                    AppButton("拉入黑名单", systemImage: "nosign") { store.addToBlacklist([work], forAccount: owner) }
+                        .disabled(store.isAutomaticExcluded(work, owner: owner))
                 }.equatable()
             }
 
@@ -237,14 +238,14 @@ struct ComicAuthorView: View {
     }
 
     private func download(_ work: Comic, confirmed: Bool = false) {
-        guard let owner = store.accountForComics(on: work.source) else {
+        guard let owner, store.clients[owner] != nil else {
             store.alert = "请先登录 \(work.source.label)。"
             return
         }
         if !confirmed && store.isAutomaticExcluded(work, owner: owner) {
             excludedDownload = work
         } else {
-            store.enqueue([work], confirmedExcluded: confirmed, forAccount: owner)
+            store.enqueueAuthorWork(work, owner: owner, confirmed: confirmed)
         }
     }
 
@@ -289,7 +290,14 @@ struct ComicAuthorView: View {
                 let result = try await withSession { try await $0.works(by: author, page: next) }
                 try Task.checkCancellation()
                 guard request == requestID, selectedAuthor == author else { return }
-                let added = result.comics.filter { seen.insert($0.id).inserted }
+                guard let owner else { return }
+                let source = ComicPlatform.ofAccount(owner)
+                let added = result.comics.compactMap { item -> Comic? in
+                    guard seen.insert(item.id).inserted else { return nil }
+                    var work = item
+                    work.platform = source
+                    return work
+                }
                 works += added
                 page = next
                 hasMore = result.hasMore

@@ -164,8 +164,39 @@ final class AppStore: ObservableObject {
         if let owner = activeAccounts[source], clients[owner] != nil { return owner }
         return clients.keys.sorted().first { ComicPlatform.ofAccount($0) == source }
     }
+    @Published var pendingAuthorJob: UUID?
+
+    func enqueueAuthorWork(_ comic: Comic, owner: String, confirmed: Bool) {
+        let origin = account
+        if scanningDownloads, let scanTask {
+            Task { [weak self] in
+                await scanTask.value
+                guard let self, self.account == origin, self.clients[owner] != nil else { return }
+                self.enqueueAuthorWork(comic, owner: owner, confirmed: confirmed)
+            }
+            return
+        }
+        guard clients[owner] != nil, comic.source == ComicPlatform.ofAccount(owner) else {
+            alert = "请先登录对应的漫画平台。"
+            return
+        }
+        enqueue([comic], confirmedExcluded: confirmed, forAccount: owner)
+        if let job = jobs.first(where: { $0.owner == owner && $0.comic.source == comic.source && $0.comic.id == comic.id && $0.state != .deleted }) {
+            if owner != origin {
+                change(job.id) { $0.authorQueueAccount = origin }
+                persist()
+            }
+            pendingAuthorJob = job.id
+        }
+    }
+
+    private func belongsToQueue(_ job: DownloadJob) -> Bool {
+        if job.comic.source == platform && (account.isEmpty || job.owner == account) { return true }
+        return job.authorQueueAccount == account && accountForComics(on: job.comic.source) == job.owner
+    }
+
     var visibleJobs: [DownloadJob] {
-        jobs.filter { $0.comic.source == platform && (account.isEmpty || $0.owner == account) && (!preferences.hideCompleted || $0.state != .completed)
+        jobs.filter { belongsToQueue($0) && (!preferences.hideCompleted || $0.state != .completed)
             && (!preferences.hideDeleted || $0.state != .deleted) }.sorted {
                 $0.state.sortPriority == $1.state.sortPriority ? $0.created > $1.created : $0.state.sortPriority < $1.state.sortPriority
             }
@@ -262,13 +293,13 @@ final class AppStore: ObservableObject {
         background.beginUserWork(); engine.pump()
     }
     func startAll() {
-        for job in jobs where job.comic.source == platform && (account.isEmpty || job.owner == account)
+        for job in jobs where belongsToQueue(job)
             && [.paused, .failed, .queued].contains(job.state)
             && !isAutomaticExcluded(job.comic, owner: job.owner) { engine.resume(job.id, pumpAfter: false) }
         background.beginUserWork(); engine.pump()
     }
     func pauseAll() {
-        engine.pauseAll(ids: Set(jobs.filter { $0.comic.source == platform && (account.isEmpty || $0.owner == account) && ($0.state.isRunning || $0.resumeAutomatically == true) }.map(\.id)))
+        engine.pauseAll(ids: Set(jobs.filter { belongsToQueue($0) && ($0.state.isRunning || $0.resumeAutomatically == true) }.map(\.id)))
     }
     func updateCacheSize() async { coverCacheBytes = await CoverCache.shared.size() }
     func clearCoverCache() async -> Bool {
@@ -665,9 +696,10 @@ final class AppStore: ObservableObject {
         if userInitiated { background.beginUserWork() }
         engine.pump()
     }
-    func exclude(_ comics: [Comic], disliked: Bool = false) {
+    func exclude(_ comics: [Comic], disliked: Bool = false, forAccount owner: String? = nil) {
+        let account = owner ?? self.account
         guard !account.isEmpty else { return }
-        var list = excluded
+        var list = libraries[account]?.excluded ?? []
         for comic in comics {
             if !list.contains(where: { DownloadCatalog.key($0) == DownloadCatalog.key(comic) }) { list.append(comic) }
         }
@@ -698,8 +730,11 @@ final class AppStore: ObservableObject {
         showFavorite(comic); restoreAutomatic(comic)
     }
     func deleteJobs(comicIDs: Set<String>) {
+        deleteTasks(ids: Set(jobs.filter { $0.owner == account && $0.comic.source == platform && comicIDs.contains($0.comic.id) }.map(\.id)))
+    }
+    func deleteTasks(ids: Set<UUID>) {
         var failures = 0
-        for job in jobs where job.owner == account && job.comic.source == platform && comicIDs.contains(job.comic.id) {
+        for job in jobs where belongsToQueue(job) && ids.contains(job.id) {
             engine.pause(job.id, state: .deleted, pumpAfter: false)
             do {
                 let cache = DiskStore.cache(job.id)

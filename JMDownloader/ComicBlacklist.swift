@@ -68,10 +68,10 @@ extension AppStore {
         return result
     }
 
-    func addToBlacklist(_ comics: [Comic]) {
+    func addToBlacklist(_ comics: [Comic], forAccount owner: String? = nil) {
         // Retain the old fields for lossless upgrades. The combined key set is
         // now the single restriction used by both feeds and automatic downloads.
-        exclude(comics)
+        exclude(comics, forAccount: owner)
         let keys = Set(comics.map(DownloadCatalog.key))
         pendingDislikedComics.removeAll { keys.contains(DownloadCatalog.key($0)) }
         for file in pdfLibrary.files where keys.contains(file.comicKey) {

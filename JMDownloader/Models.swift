@@ -159,6 +159,7 @@ struct DownloadJob: Codable, Identifiable, Sendable {
     var renderedPages: Int? = nil
     var skippedPages: Set<Int>? = nil
     var exclusionApproved: Bool? = nil
+    var authorQueueAccount: String? = nil
     var progress: Double { pages.isEmpty ? 0 : Double(finished.count) / Double(pages.count) }
     var exportProgress: Double { pages.isEmpty ? 0 : min(1, Double(renderedPages ?? 0) / Double(pages.count)) }
     var displayProgress: Double { state == .completed ? 1 : (state == .exporting ? exportProgress : progress) }

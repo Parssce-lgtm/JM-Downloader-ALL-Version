@@ -15,6 +15,27 @@ private actor StartupProbe: ComicAPI {
 }
 
 final class StartupLibraryTests: XCTestCase {
+    @MainActor func testAuthorDownloadAppearsOnceAndUsesSourceAccount() throws {
+        let store = AppStore(inMemory: true)
+        store.account = "reader"
+        store.clients["reader"] = StartupProbe()
+        store.clients["picacg:reader"] = StartupProbe()
+        let local = Comic(id: "123", title: "第一部")
+        let other = Comic(id: "0123456789abcdef01234567", title: "第二部", platform: .picacg)
+        store.enqueueAuthorWork(local, owner: "reader", confirmed: false)
+        store.enqueueAuthorWork(other, owner: "picacg:reader", confirmed: false)
+        store.enqueueAuthorWork(other, owner: "picacg:reader", confirmed: false)
+        XCTAssertEqual(store.visibleJobs.count, 2)
+        let focused = try XCTUnwrap(store.visibleJobs.first { $0.id == store.pendingAuthorJob })
+        XCTAssertEqual(focused.owner, "picacg:reader")
+        store.deleteTasks(ids: [focused.id])
+        XCTAssertEqual(store.visibleJobs.map(\.comic.id), [local.id])
+        store.enqueueAuthorWork(other, owner: "picacg:reader", confirmed: false)
+        XCTAssertEqual(store.visibleJobs.count, 2)
+        store.account = "another"
+        XCTAssertTrue(store.visibleJobs.isEmpty)
+    }
+
     @MainActor func testFreshAndEmptySnapshotsSurviveRestartWithoutNetworkScan() async throws {
         let now = Date()
         for comics in [[Comic(id: "saved", title: "saved")], []] {

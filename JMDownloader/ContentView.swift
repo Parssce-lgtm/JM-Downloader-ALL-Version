@@ -243,7 +243,7 @@ private struct LibraryModuleView: View {
             showDownloaded: showDownloadedRecommendations, folder: folder,
             hideDownloadedInThumbnails: usesLibraryThumbnails))
     }
-    private var selectionItems: [Comic] { tab == .downloads ? tasks.map(\.comic) : comics }
+    private var selectionIDs: [String] { tab == .downloads ? tasks.map { $0.id.uuidString } : comics.map(\.id) }
     private var catalog: [Comic] {
         var seen = Set<String>()
         return (source + store.visibleJobs.map(\.comic)).filter { seen.insert($0.id).inserted }
@@ -469,12 +469,19 @@ private struct LibraryModuleView: View {
     }
     private var selectionBar: some View {
         HStack {
-            Button(selected.count == selectionItems.count && !selectionItems.isEmpty ? "取消全选" : "全选") {
-                if selected == Set(selectionItems.map(\.id)) { selected = [] } else { selected = Set(selectionItems.map(\.id)) }
+            Button(selected.count == selectionIDs.count && !selectionIDs.isEmpty ? "取消全选" : "全选") {
+                if selected == Set(selectionIDs) { selected = [] } else { selected = Set(selectionIDs) }
             }
             Text("已选 \(selected.count)").foregroundStyle(.secondary)
             Spacer()
             Button(mode == .hide ? "拉入黑名单" : "下载") {
+                if tab == .downloads {
+                    for job in tasks where selected.contains(job.id.uuidString) && [.paused, .deleted, .failed].contains(job.state) {
+                        store.resumeJob(job.id)
+                    }
+                    endSelection()
+                    return
+                }
                 let items = catalog.filter { selected.contains($0.id) }
                 if mode == .hide { store.addToBlacklist(items); endSelection() }
                 else { requestDownload(items, anchor: "selection"); if downloadAnchor == nil { endSelection() } }
@@ -633,9 +640,16 @@ private struct LibraryModuleView: View {
                             Text("选一本漫画开始，进度会显示在这里")
                         }
                     }
-                    ForEach(displayed) { job in jobRow(job) }
+                    ForEach(displayed) { job in jobRow(job).id(job.id) }
                 }.padding(.top, 8).padding(.horizontal, layout.sideInset).padding(.bottom, 24 + bottomInset)
             }.scrollIndicators(.hidden).libraryScrollEdges()
+                .task(id: isActive ? store.pendingAuthorJob : nil) {
+                    guard isActive, let id = store.pendingAuthorJob, displayed.contains(where: { $0.id == id }) else { return }
+                    await Task.yield()
+                    guard !Task.isCancelled, store.pendingAuthorJob == id else { return }
+                    reader.scrollTo(id, anchor: .center)
+                    store.pendingAuthorJob = nil
+                }
                 .onChangeCompat(of: pageState.scrollToTopRequest) { _, _ in
                     withAnimation(.appTransition) { reader.scrollTo("queueTop", anchor: .top) }
                 }
@@ -644,8 +658,8 @@ private struct LibraryModuleView: View {
     }
     private func jobRow(_ job: DownloadJob) -> some View {
         HStack(spacing: 10) {
-            if mode != .none { checkmark(job.comic.id) }
-            Button { if mode != .none { toggle(job.comic.id) } else { previewComic = job.comic } } label: {
+            if mode != .none { checkmark(job.id.uuidString) }
+            Button { if mode != .none { toggle(job.id.uuidString) } else { previewComic = job.comic } } label: {
                 CoverView(comic: job.comic, preferences: store.preferences).frame(width: 48, height: 68).clipShape(RoundedRectangle(cornerRadius: 8))
             }.buttonStyle(.plain).accessibilityLabel("预览封面 " + job.comic.title)
                 .accessibilityIdentifier("cover-" + job.comic.id)
@@ -667,13 +681,13 @@ private struct LibraryModuleView: View {
         }.padding(12).frame(minHeight: 92).modifier(ComicCardStyle())
             .accessibilityElement(children: .contain).accessibilityIdentifier("jobCard-" + job.comic.id)
             .contentShape(Rectangle()).appTapAtLocation { location in
-                if mode != .none { toggle(job.comic.id) }
+                if mode != .none { toggle(job.id.uuidString) }
                 else if location.x <= layout.cardWidth * 0.8 { previewComic = job.comic }
             }
             .contextMenu {
                 StableControl(key: ComicContextMenuState(owner: ObjectIdentifier(store), account: store.account, comic: job.comic, reference: job.id.uuidString + (job.output?.absoluteString ?? ""), flags: [job.state.isRunning, store.preferences.onlinePreviewEnabled == true, store.isComicBlacklisted(job.comic)])) {
                     if job.state.isRunning { AppButton("暂停下载", systemImage: "pause") { store.engine.pause(job.id) } }
-                    comicMenu(job.comic, anchor: "job:" + job.id.uuidString)
+                    comicMenu(job.comic, anchor: "job:" + job.id.uuidString, task: job)
                     if let output = job.output { ShareLink(item: output) { Label("分享 PDF", systemImage: "square.and.arrow.up") } }
                 }.equatable()
             }
@@ -691,17 +705,17 @@ private struct LibraryModuleView: View {
             Button { store.engine.pause(job.id) } label: { Image(systemName: "pause.circle").font(.title3) }.accessibilityLabel("暂停下载")
         }
     }
-    @ViewBuilder private func comicMenu(_ comic: Comic, anchor: String) -> some View {
+    @ViewBuilder private func comicMenu(_ comic: Comic, anchor: String, task: DownloadJob? = nil) -> some View {
         if tab == .downloads { AppButton("详细信息", systemImage: "info.circle") { previewComic = comic } }
         AppButton("查看作者信息", systemImage: "person.crop.circle") { onAuthor(comic) }
         if store.preferences.onlinePreviewEnabled == true && (tab == .favorites || tab == .recommendations) {
             AppButton("在线预览", systemImage: "book") { onlineComic = comic }
         }
-        AppButton("拉入黑名单", systemImage: "nosign") { store.addToBlacklist([comic]) }
-            .disabled(store.isComicBlacklisted(comic))
-        if tab == .downloads {
+        AppButton("拉入黑名单", systemImage: "nosign") { store.addToBlacklist([comic], forAccount: task?.owner) }
+            .disabled(store.isAutomaticExcluded(comic, owner: task?.owner))
+        if let task {
             AppButton("删除任务及下载缓存", systemImage: "trash", role: .destructive) {
-                deleteIDs = [comic.id]; deleteAnchor = anchor
+                deleteIDs = [task.id.uuidString]; deleteAnchor = anchor
             }
         }
     }
@@ -728,7 +742,8 @@ private struct LibraryModuleView: View {
         })
     }
     private func requestDownload(_ comics: [Comic], anchor: String, resume: UUID? = nil) {
-        if comics.contains(where: { store.isAutomaticExcluded($0) }) {
+        let owner = resume.flatMap { id in store.jobs.first(where: { $0.id == id })?.owner }
+        if comics.contains(where: { store.isAutomaticExcluded($0, owner: owner) }) {
             pendingDownloads = comics; pendingResume = resume; downloadAnchor = anchor
         } else if let resume { store.resumeJob(resume) }
         else { store.enqueue(comics) }
@@ -752,7 +767,7 @@ private struct LibraryModuleView: View {
             destructive: true, singleLine: true) {
                 let ids = deleteIDs
                 deleteAnchor = nil; deleteIDs = []
-                store.deleteJobs(comicIDs: ids); endSelection()
+                store.deleteTasks(ids: Set(ids.compactMap(UUID.init(uuidString:)))); endSelection()
         }
     }
     private func checkmark(_ id: String) -> some View {
