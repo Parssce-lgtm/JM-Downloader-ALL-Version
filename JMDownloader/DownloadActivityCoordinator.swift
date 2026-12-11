@@ -61,8 +61,9 @@ final class DownloadActivityCoordinator {
             updateCover(nil, store: store)
             if let activity {
                 if finished {
-                    let final = ActivityContent(state: DownloadActivityAttributes.ContentState(percent: 100, total: batch.count, finished: true), staleDate: nil)
-                    await activity.update(final, alertConfiguration: AlertConfiguration(title: "下载完成", body: "本批漫画已全部保存为 PDF", sound: .default))
+                    let done = DownloadActivityAttributes.ContentState(percent: 100, total: batch.count, finished: true, language: AppLanguage.current.rawValue)
+                    let final = ActivityContent(state: done, staleDate: nil)
+                    await activity.update(final, alertConfiguration: AlertConfiguration(title: "\(done.localized("下载完成"))", body: "\(done.localized("本批漫画已全部保存为 PDF"))", sound: .default))
                     try? await Task.sleep(for: .seconds(1))
                     await activity.end(final, dismissalPolicy: .immediate)
                 } else { await activity.end(nil, dismissalPolicy: .immediate) }
@@ -77,7 +78,7 @@ final class DownloadActivityCoordinator {
             ($0.downloadStartedAt ?? $0.created) < ($1.downloadStartedAt ?? $1.created)
         }
         updateCover(focus, store: store)
-        var state = DownloadActivityAttributes.ContentState(percent: percent, total: batch.count, finished: false)
+        var state = DownloadActivityAttributes.ContentState(percent: percent, total: batch.count, finished: false, language: AppLanguage.current.rawValue)
         if let focus {
             state.title = String(decoding: focus.comic.title.utf8.prefix(320), as: UTF8.self)
             state.stage = .init(rawValue: focus.state.rawValue)

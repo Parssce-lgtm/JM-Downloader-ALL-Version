@@ -63,7 +63,7 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
             store.change(job.id) {
                 $0.state = .preparing
                 if $0.downloadStartedAt == nil { $0.downloadStartedAt = Date() }
-                $0.message = "读取图片清单…"
+                $0.message = tr("读取图片清单…")
             }
             let generation = UUID()
             preparationIDs[job.id] = generation
@@ -89,7 +89,7 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
                         store.change(job.id) { $0.comic = source }
                         if store.isBlocked(source) || store.isAutomaticExcluded(source, owner: job.owner) {
                             self?.pause(job.id, pumpAfter: false)
-                            store.change(job.id) { $0.message = "漫画已被黑名单过滤" }
+                            store.change(job.id) { $0.message = tr("漫画已被黑名单过滤") }
                             return
                         }
                     }
@@ -100,7 +100,7 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
                         pages = try await renewed.manifest(for: source)
                     }
                     try Task.checkCancellation()
-                    guard !pages.isEmpty else { throw JMError.message("没有可下载的图片，任务已停止，请稍后重试。") }
+                    guard !pages.isEmpty else { throw JMError.message(tr("没有可下载的图片，任务已停止，请稍后重试。")) }
                     try DownloadStorage.prepare(DiskStore.cache(job.id))
                     guard store.jobs.first(where: { $0.id == job.id })?.state == .preparing else { return }
                     store.change(job.id) { $0.pages = pages; $0.state = .downloading; $0.message = "" }
@@ -186,7 +186,7 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
         let ids = Set(direct.keys.compactMap { Self.parse($0)?.0 }).union(exports.keys).union(preparations.keys)
         for id in ids {
             pause(id, automatic: true, pumpAfter: false)
-            store?.change(id) { $0.message = "等待系统后台时间，进度已保留，将自动接续。" }
+            store?.change(id) { $0.message = tr("等待系统后台时间，进度已保留，将自动接续。") }
         }
         store?.background.scheduleRecovery()
     }
@@ -209,7 +209,7 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
                     guard let self, self.directIDs[key] == generation else { return }
                     guard !store.background.hasExecutionTime else { return }
                     self.pause(id, automatic: true)
-                    self.store?.change(id) { $0.message = "等待系统后台时间，进度已保留，将自动接续。" }
+                    self.store?.change(id) { $0.message = tr("等待系统后台时间，进度已保留，将自动接续。") }
                     store.background.scheduleRecovery()
                 }
             } }
@@ -280,7 +280,7 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
         failedMediaHosts[key, default: []].insert(host)
         if (error as? ImageHTTPError)?.status != 404 { mediaHealth[job.comic.source, default: RouteHealth()].failed(host) }
         guard !mediaRoutes(job.pages[index], platform: job.comic.source, preferences: store.preferences, key: key).isEmpty else { return false }
-        store.change(id) { $0.message = "图片线路连接不畅，正在自动切换" }
+        store.change(id) { $0.message = tr("图片线路连接不畅，正在自动切换") }
         return true
     }
     private func fail(_ id: UUID, _ error: Error) {
@@ -332,9 +332,9 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
                     $0.resumeAutomatically = false
                     $0.renderedPages = job.pages.count
                     let skipped = result.skipped.count
-                    $0.message = skipped == 0 ? "PDF 已保存到文件 App" : "PDF 已保存，已跳过 \(skipped) 张无效图片（内容可能缺页）"
+                    $0.message = skipped == 0 ? tr("PDF 已保存到文件 App") : String(format: tr("PDF 已保存，已跳过 %ld 张无效图片（内容可能缺页）"), skipped)
                 }
-                store.log("《\(job.comic.title)》\(store.jobs.first(where: { $0.id == job.id })?.message ?? "下载完成")")
+                store.log("《\(job.comic.title)》\(store.jobs.first(where: { $0.id == job.id })?.message ?? tr("下载完成"))")
                 // Keep raw pages until the completed job and PDF location are durable.
                 if await store.flushProgress() { try? FileManager.default.removeItem(at: DiskStore.cache(job.id)) }
                 await store.background.publishBatchCompletionIfIdle()
@@ -389,11 +389,11 @@ final class DownloadEngine: NSObject, URLSessionDownloadDelegate {
             self.active[key] = nil
             if DownloadStorage.needsDirectTransfer(error) {
                 if !self.useDirectTransfer {
-                    self.store?.log("系统无法创建下载临时文件，已自动切换兼容下载；系统允许后台执行时会接续图片下载与 PDF 转换。")
+                    self.store?.log(tr("系统无法创建下载临时文件，已自动切换兼容下载；系统允许后台执行时会接续图片下载与 PDF 转换。"))
                 }
                 self.useDirectTransfer = true
             } else if (error as NSError).code != NSURLErrorCancelled {
-                if !self.retryMedia(error, key: key, id: id, index: index, host: task.originalRequest?.url?.host) { self.fail(id, JMError.message("图片下载失败：" + AppStore.friendly(error))) }
+                if !self.retryMedia(error, key: key, id: id, index: index, host: task.originalRequest?.url?.host) { self.fail(id, JMError.message(tr("图片下载失败：") + AppStore.friendly(error))) }
             }
             self.pump()
         }

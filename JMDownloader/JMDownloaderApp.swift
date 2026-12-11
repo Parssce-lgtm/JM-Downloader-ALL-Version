@@ -18,6 +18,7 @@ struct JMDownloaderApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     private let store = AppStore.shared
     @StateObject private var navigation = AppNavigationState(store: AppStore.shared)
+    @AppStorage(AppLanguage.key) private var language = AppLanguage.simplified.rawValue
     @Environment(\.scenePhase) private var scenePhase
     @ViewBuilder private var appContent: some View {
         #if DEBUG
@@ -31,11 +32,13 @@ struct JMDownloaderApp: App {
     var body: some Scene {
         WindowGroup {
             appContent
+                .environment(\.locale, Locale(identifier: language))
                 .tint(navigation.configuration.preferences.accent)
                 .labelStyle(MonochromeControlLabelStyle())
                 .preferredColorScheme(navigation.configuration.preferences.colorScheme)
                 .environment(\.comicBrightnessMultiplier, navigation.configuration.preferences.comicBrightnessMultiplier)
                 .task { store.start() }
+                .onChangeCompat(of: language) { _, _ in store.background.refresh() }
                 .onChangeCompat(of: scenePhase) { _, phase in
                     if phase == .active { store.background.endHandoff(); store.becameActive() }
                     else if phase == .background { store.background.enteredBackground(); store.persist() }

@@ -28,11 +28,11 @@ enum ComicDownloadCode {
 
         var errorDescription: String? {
             switch self {
-            case .empty: "请先选择漫画。"
-            case .missingSource: "所选 PDF 包含没有有效来源编号的文件，请取消选择这些文件后重试。"
-            case .tooMany: "一次最多分享 1000 部漫画。"
-            case .invalid: "下载码无效或不完整，请重新复制完整下载码。"
-            case .unsupported: "此下载码来自较新的版本，请更新软件后重试。"
+            case .empty: tr("请先选择漫画。")
+            case .missingSource: tr("所选 PDF 包含没有有效来源编号的文件，请取消选择这些文件后重试。")
+            case .tooMany: tr("一次最多分享 1000 部漫画。")
+            case .invalid: tr("下载码无效或不完整，请重新复制完整下载码。")
+            case .unsupported: tr("此下载码来自较新的版本，请更新软件后重试。")
             }
         }
     }
@@ -105,8 +105,8 @@ enum ComicDownloadCode {
 
 extension AppStore {
     @discardableResult func importDownloadCode(_ text: String) throws -> String {
-        guard preferences.downloadCodeEnabled == true else { throw JMError.message("请先在开发者功能中开启下载码分享。") }
-        guard !scanningDownloads else { throw JMError.message("正在读取下载目录，请稍后重试。") }
+        guard preferences.downloadCodeEnabled == true else { throw JMError.message(tr("请先在开发者功能中开启下载码分享。")) }
+        guard !scanningDownloads else { throw JMError.message(tr("正在读取下载目录，请稍后重试。")) }
         let comics = try ComicDownloadCode.decode(text)
         var queued: [String: [Comic]] = [:]
         var downloaded = 0
@@ -123,14 +123,14 @@ extension AppStore {
             queued[owner, default: []].append(comic)
         }
         guard missing.isEmpty else {
-            throw JMError.message("请先登录 " + missing.map(\.label).sorted().joined(separator: "、") + "，再导入下载码。")
+            throw JMError.message(String(format: tr("请先登录 %@，再导入下载码。"), missing.map(\.label).sorted().joined(separator: tr("、"))))
         }
         let count = queued.values.reduce(0) { $0 + $1.count }
         for owner in queued.keys.sorted() { enqueue(queued[owner] ?? [], forAccount: owner) }
-        var messages = [count > 0 ? "已加入或恢复 \(count) 个下载任务" : "没有需要新增的下载任务"]
-        if downloaded > 0 { messages.append("\(downloaded) 部已下载") }
-        if running > 0 { messages.append("\(running) 部正在下载") }
-        if blocked > 0 { messages.append("\(blocked) 部已被黑名单过滤") }
-        return messages.joined(separator: "；")
+        var messages = [count > 0 ? String(format: tr("已加入或恢复 %ld 个下载任务"), count) : tr("没有需要新增的下载任务")]
+        if downloaded > 0 { messages.append(String(format: tr("%ld 部已下载"), downloaded)) }
+        if running > 0 { messages.append(String(format: tr("%ld 部正在下载"), running)) }
+        if blocked > 0 { messages.append(String(format: tr("%ld 部已被黑名单过滤"), blocked)) }
+        return messages.joined(separator: tr("；"))
     }
 }

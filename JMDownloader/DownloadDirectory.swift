@@ -88,27 +88,27 @@ struct FolderPicker: UIViewControllerRepresentable {
     @State private var feedback = 0
     var body: some View {
         Form {
-            LabeledContent("当前下载目录", value: name).font(.subheadline).accessibilityIdentifier("downloadDirectoryName")
-            AppButton("选择下载目录", systemImage: "folder") { picking = true }
+            LabeledContent(tr("当前下载目录"), value: bookmark == nil ? tr(name) : name).font(.subheadline).accessibilityIdentifier("downloadDirectoryName")
+            AppButton(tr("选择下载目录"), systemImage: "folder") { picking = true }
                 .disabled(busy).accessibilityIdentifier("chooseDownloadDirectory")
-            Text("在系统文件页进入目标文件夹，点右上角“打开”即可选定该目录。新建文件夹也可在下面完成。")
+            Text(tr("在系统文件页进入目标文件夹，点右上角“打开”即可选定该目录。新建文件夹也可在下面完成。"))
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
-                TextField("新文件夹名称", text: $folderName).autocorrectionDisabled()
+                TextField(tr("新文件夹名称"), text: $folderName).autocorrectionDisabled()
                     .accessibilityIdentifier("newDownloadFolderName")
-                Button("新建并使用") { createFolder() }
+                Button(tr("新建并使用")) { createFolder() }
                     .disabled(busy || folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityIdentifier("createDownloadFolder")
             }
-            Text("新文件夹会创建在当前下载目录内。").font(.caption).foregroundStyle(.secondary)
+            Text(tr("新文件夹会创建在当前下载目录内。")).font(.caption).foregroundStyle(.secondary)
             if bookmark != nil {
-                Button("恢复默认文件 App 目录") {
-                    name = "我的 iPhone / JM downloader"; bookmark = nil; notice = "已恢复默认目录"; feedback += 1
+                Button(tr("恢复默认文件 App 目录")) {
+                    name = "我的 iPhone / JM downloader"; bookmark = nil; notice = tr("已恢复默认目录"); feedback += 1
                 }
             }
-            if busy { ProgressView("正在确认目录…").tint(.primary) }
+            if busy { ProgressView(tr("正在确认目录…")).tint(.primary) }
             if !notice.isEmpty { Text(notice).font(.caption).accessibilityIdentifier("directoryNotice") }
-        }.navigationTitle("下载目录").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle(tr("下载目录")).navigationBarTitleDisplayMode(.inline)
             .appFeedback(.success, trigger: feedback)
             .sheet(isPresented: $picking) {
                 FolderPicker(initialDirectory: (try? DownloadDirectory.resolve(bookmark)) ?? DiskStore.documents,
@@ -117,18 +117,18 @@ struct FolderPicker: UIViewControllerRepresentable {
                     busy = false; picking = false
                     switch result {
                     case .success(let selection): apply(selection)
-                    case .failure(let error): notice = "目录未更改：" + AppStore.friendly(error)
+                    case .failure(let error): notice = tr("目录未更改：") + tr(AppStore.friendly(error))
                     }
                 }, onCancel: { picking = false })
             }
     }
     private func apply(_ selection: DownloadDirectory.Selection) {
         name = selection.name; bookmark = selection.bookmark
-        folderName = ""; notice = "已选择：" + selection.name; feedback += 1
+        folderName = ""; notice = tr("已选择：") + selection.name; feedback += 1
     }
     private func createFolder() {
         do { select(try DownloadDirectory.resolve(bookmark), newFolder: folderName) }
-        catch { notice = AppStore.friendly(error) }
+        catch { notice = tr(AppStore.friendly(error)) }
     }
     private func select(_ url: URL, newFolder: String? = nil) {
         busy = true; notice = ""
@@ -138,7 +138,7 @@ struct FolderPicker: UIViewControllerRepresentable {
                 let selection = try await Task.detached(priority: .utility) { try DownloadDirectory.select(url, newFolder: newFolder) }.value
                 // Name first, so bookmark observers persist a consistent pair.
                 apply(selection)
-            } catch { notice = "目录未更改：" + AppStore.friendly(error) }
+            } catch { notice = tr("目录未更改：") + tr(AppStore.friendly(error)) }
         }
     }
 }

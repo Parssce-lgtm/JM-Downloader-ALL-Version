@@ -15,7 +15,7 @@ struct LocalPDF: Identifiable, Equatable, Sendable {
         guard let platform, !comicID.isEmpty else { return "file:" + id }
         return platform.rawValue + ":" + comicID
     }
-    var reference: String { platform.map { "\($0.label) \(comicID)" } ?? "本地 PDF" }
+    var reference: String { platform.map { "\($0.label) \(comicID)" } ?? tr("本地 PDF") }
 }
 
 struct LocalPDFExclusion: Codable, Identifiable, Equatable, Sendable {
@@ -170,7 +170,7 @@ final class LocalPDFLibraryState: ObservableObject {
         do {
             let records = try JSONDecoder().decode([LocalPDFExclusion].self, from: Data(contentsOf: persistenceURL))
             guard records.allSatisfy({ Self.validFilename($0.filename) }), Set(records.map(\.id)).count == records.count else {
-                throw JMError.message("PDF 不喜欢记录无效。")
+                throw JMError.message(tr("PDF 不喜欢记录无效。"))
             }
             exclusions = records
             hiddenAtLaunch = Set(records.map(\.id))
@@ -226,7 +226,7 @@ final class LocalPDFLibraryState: ObservableObject {
     }
 
     func updateArrangement(_ update: (inout PDFShelfArrangement) -> Void) throws {
-        guard !arrangementLoadFailed else { throw JMError.message("PDF 分类设置无法读取，暂未覆盖原记录。") }
+        guard !arrangementLoadFailed else { throw JMError.message(tr("PDF 分类设置无法读取，暂未覆盖原记录。")) }
         var next = arrangement
         update(&next)
         if let url = arrangementURL {
@@ -262,7 +262,7 @@ final class LocalPDFLibraryState: ObservableObject {
         let url = try sourceURL(file.url)
         let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true else {
-            throw JMError.message("只能删除软件根目录中的源 PDF 文件。")
+            throw JMError.message(tr("只能删除软件根目录中的源 PDF 文件。"))
         }
         // Never enumerate, delete a folder, or touch a task/cache/output sibling.
         try FileManager.default.removeItem(at: url)
@@ -276,7 +276,7 @@ final class LocalPDFLibraryState: ObservableObject {
     }
 
     private func save(_ records: [LocalPDFExclusion]) throws {
-        guard !loadFailed else { throw JMError.message("PDF 不喜欢记录无法读取，原始记录已保留，暂未覆盖。") }
+        guard !loadFailed else { throw JMError.message(tr("PDF 不喜欢记录无法读取，原始记录已保留，暂未覆盖。")) }
         if let persistenceURL {
             try FileManager.default.createDirectory(at: persistenceURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(records).write(to: persistenceURL, options: .atomic)
@@ -289,7 +289,7 @@ final class LocalPDFLibraryState: ObservableObject {
         guard url.isFileURL, Self.validFilename(url.lastPathComponent),
               normalized.deletingLastPathComponent() == documents,
               normalized.resolvingSymlinksInPath().deletingLastPathComponent() == documents.resolvingSymlinksInPath() else {
-            throw JMError.message("只能操作软件根目录中的源 PDF 文件。")
+            throw JMError.message(tr("只能操作软件根目录中的源 PDF 文件。"))
         }
         return normalized
     }

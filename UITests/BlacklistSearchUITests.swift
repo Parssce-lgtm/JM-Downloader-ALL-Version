@@ -91,7 +91,7 @@ final class BlacklistSearchUITests: XCTestCase {
     @MainActor func testSettingsDetailTitlesUseInlineStyle() {
         let app = launch([])
         app.buttons["settings"].tap()
-        for (identifier, title) in [("themeSettings", "主题设置"), ("cacheSettings", "缓存与下载目录"), ("developerSettings", "开发者功能"), ("tagBlacklist", "黑名单"), ("accountSettings", "账号设置")] {
+        for (identifier, title) in [("themeSettings", "个性化"), ("cacheSettings", "缓存与下载目录"), ("developerSettings", "开发者功能"), ("tagBlacklist", "黑名单"), ("accountSettings", "账号设置")] {
             let link = app.buttons[identifier]
             for _ in 0..<2 where !link.isHittable { app.swipeDown() }
             link.tap()

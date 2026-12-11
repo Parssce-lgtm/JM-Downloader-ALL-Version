@@ -59,7 +59,7 @@ extension ComicAPI {
     }
 
     func searchTags(_ tags: [String], page: Int) async throws -> [Comic] {
-        guard let first = tags.first, tags.allSatisfy({ !$0.isEmpty }) else { throw JMError.message("请输入完整标签。") }
+        guard let first = tags.first, tags.allSatisfy({ !$0.isEmpty }) else { throw JMError.message(tr("请输入完整标签。")) }
         // The first exact tag supplies candidates; complete metadata must contain every tag.
         return try await searchTag(first, page: page).filter { comic in tags.allSatisfy { ComicSearchQuery.hasTag(comic, $0) } }
     }
@@ -68,13 +68,13 @@ extension ComicAPI {
     }
     func favorites(progress: @escaping LibraryProgressHandler) async throws -> [Comic] {
         let comics = try await favorites()
-        await progress(.init(stage: "收藏加载完成", fraction: 1, completed: comics.count, total: comics.count))
+        await progress(.init(stage: tr("收藏加载完成"), fraction: 1, completed: comics.count, total: comics.count))
         return comics
     }
     func recommendations(from favorites: [Comic], sort: RecommendationSort, preferredTags: [String], blacklist: [String], progress: @escaping LibraryProgressHandler, results: @escaping LibraryResultsHandler) async throws -> [Comic] {
         let comics = try await recommendations(from: favorites, sort: sort, preferredTags: preferredTags, blacklist: blacklist)
         await results(comics)
-        await progress(.init(stage: "推荐加载完成", fraction: 1, completed: comics.count, total: comics.count))
+        await progress(.init(stage: tr("推荐加载完成"), fraction: 1, completed: comics.count, total: comics.count))
         return comics
     }
     func savedSession() async -> ServiceSession? { nil }
@@ -125,14 +125,14 @@ enum JobState: String, Codable, Sendable {
     }
     var label: String {
         switch self {
-        case .queued: "等待下载"
-        case .preparing: "读取章节"
-        case .downloading: "下载中"
-        case .exporting: "生成 PDF"
-        case .paused: "已暂停"
-        case .completed: "已完成"
-        case .failed: "需要重试"
-        case .deleted: "已删除"
+        case .queued: tr("等待下载")
+        case .preparing: tr("读取章节")
+        case .downloading: tr("下载中")
+        case .exporting: tr("生成 PDF")
+        case .paused: tr("已暂停")
+        case .completed: tr("已完成")
+        case .failed: tr("需要重试")
+        case .deleted: tr("已删除")
         }
     }
 }
@@ -169,7 +169,7 @@ struct DownloadJob: Codable, Identifiable, Sendable {
     var progressLabel: String {
         if state == .completed { return "100%" }
         if state == .exporting { return "\(min(99, Int(exportProgress * 100)))%" }
-        return pages.isEmpty ? comic.reference : "\(finished.count) / \(pages.count) 张"
+        return pages.isEmpty ? comic.reference : String(format: tr("%ld / %ld 张"), finished.count, pages.count)
     }
     var workUnits: Int64 {
         if state == .completed { return 1000 }
@@ -278,7 +278,7 @@ enum JMError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .message(let text): text
-        case .authenticationExpired: "登录会话已失效，请在账号设置中重新登录。"
+        case .authenticationExpired: tr("登录会话已失效，请在账号设置中重新登录。")
         }
     }
 }
@@ -286,7 +286,7 @@ enum JMError: LocalizedError {
 enum Validation {
     static func numericID(_ value: String) throws -> String {
         guard !value.isEmpty, value.allSatisfy({ $0.isASCII && $0.isNumber }) else {
-            throw JMError.message("接口返回了无效漫画 ID。")
+            throw JMError.message(tr("接口返回了无效漫画 ID。"))
         }
         return value
     }
@@ -298,11 +298,11 @@ enum Validation {
                   url.scheme == "https", let host = url.host, !host.isEmpty,
                   url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
                   url.path.isEmpty || url.path == "/", url.port == nil else {
-                throw JMError.message("API / 图片域名须为 HTTPS 主机，不含路径、端口或账号。")
+                throw JMError.message(tr("API / 图片域名须为 HTTPS 主机，不含路径、端口或账号。"))
             }
             return host
         }
-        guard !result.isEmpty else { throw JMError.message("请至少填写一个 API 域名。") }
+        guard !result.isEmpty else { throw JMError.message(tr("请至少填写一个 API 域名。")) }
         return result
     }
     static func safeName(_ title: String) -> String {

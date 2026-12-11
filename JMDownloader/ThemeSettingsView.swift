@@ -15,13 +15,14 @@ extension Preferences {
 
 struct ThemeSettingsView: View {
     @ObservedObject var store: AppStore
+    @AppStorage(AppLanguage.key) private var language = AppLanguage.simplified.rawValue
     @State private var pendingAppearance: Task<Void, Never>?
     @State private var draftAppearance: Int?
     private let modes = ["跟随系统", "浅色", "深色"]
 
     var body: some View {
         Form {
-            Section("外观") {
+            Section(tr("外观")) {
                 AppearanceControl(selection: draftAppearance ?? currentAppearance,
                     onInteractionBegan: { pendingAppearance?.cancel() },
                     onInteractionCancelled: { applyAppearance(draftAppearance ?? currentAppearance) }) { index in
@@ -29,7 +30,14 @@ struct ThemeSettingsView: View {
                     applyAppearance(index)
                 }
             }
-        }.navigationTitle("主题设置").navigationBarTitleDisplayMode(.inline)
+            Section {
+                Picker(tr("语言"), selection: $language) {
+                    ForEach(AppLanguage.allCases, id: \.rawValue) { option in
+                        Text(verbatim: option.nativeName).tag(option.rawValue)
+                    }
+                }.pickerStyle(.menu).accessibilityIdentifier("interfaceLanguage")
+            }
+        }.navigationTitle(tr("个性化")).navigationBarTitleDisplayMode(.inline)
             .tint(.primary)
     }
 
@@ -50,6 +58,7 @@ struct ThemeSettingsView: View {
 }
 
 private struct AppearanceControl: UIViewRepresentable {
+    @Environment(\.locale) private var locale
     let selection: Int
     let onInteractionBegan: () -> Void
     let onInteractionCancelled: () -> Void
@@ -57,10 +66,10 @@ private struct AppearanceControl: UIViewRepresentable {
     func makeUIView(context: Context) -> TrackingSegmentedControl {
         let control = TrackingSegmentedControl(frame: .zero)
         for (index, title) in ["跟随系统", "浅色", "深色"].enumerated() {
-            control.insertSegment(withTitle: title, at: index, animated: false)
+            control.insertSegment(withTitle: tr(title), at: index, animated: false)
         }
         control.accessibilityIdentifier = "appearanceControl"
-        control.accessibilityLabel = "显示模式"
+        control.accessibilityLabel = tr("显示模式")
         control.displaySelection(selection)
         control.selectionCommitted = onSelection
         control.interactionBegan = onInteractionBegan
@@ -68,6 +77,12 @@ private struct AppearanceControl: UIViewRepresentable {
         return control
     }
     func updateUIView(_ control: TrackingSegmentedControl, context: Context) {
+        let selected = AppLanguage(rawValue: locale.identifier) ?? AppLanguage.current
+        for (index, key) in ["跟随系统", "浅色", "深色"].enumerated() {
+            let title = selected.translated(key)
+            if control.titleForSegment(at: index) != title { control.setTitle(title, forSegmentAt: index) }
+        }
+        control.accessibilityLabel = tr("显示模式")
         control.selectionCommitted = onSelection
         control.interactionBegan = onInteractionBegan
         control.interactionCancelled = onInteractionCancelled

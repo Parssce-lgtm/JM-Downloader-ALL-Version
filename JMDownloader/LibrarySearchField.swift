@@ -23,9 +23,9 @@ struct LibrarySearchField: View {
                 Button { query = "" } label: {
                     Image(systemName: "xmark.circle.fill")
                 }
-                .accessibilityLabel("清除搜索")
+                .accessibilityLabel(tr("清除搜索"))
             }
-            Button("搜索", action: submit)
+            Button(tr("搜索"), action: submit)
                 .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier(submitID)
         }

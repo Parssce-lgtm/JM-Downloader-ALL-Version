@@ -18,10 +18,10 @@ struct OnlineComicReader: View {
             Group {
                 if let failure {
                     VStack(spacing: 16) {
-                        Text(failure).multilineTextAlignment(.center)
-                        Button("重试") { retry += 1 }
+                        Text(tr(failure)).multilineTextAlignment(.center)
+                        Button(tr("重试")) { retry += 1 }
                     }.padding()
-                } else if pages.isEmpty { ProgressView("正在加载…").tint(.primary) }
+                } else if pages.isEmpty { ProgressView(tr("正在加载…")).tint(.primary) }
                 else {
                     GeometryReader { geometry in
                         ScrollView {
@@ -51,7 +51,7 @@ struct OnlineComicReader: View {
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(.background)
                 .navigationTitle(comic.title).navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成")) { dismiss() } } }
                 .task(id: retry) { await load() }
         }.preferredColorScheme(store.preferences.colorScheme).tint(.primary)
             .presentationDragIndicator(.visible)
@@ -59,7 +59,7 @@ struct OnlineComicReader: View {
     @MainActor private func load() async {
         failure = nil
         guard let owner = store.accountForComics(on: comic.source), let api = store.clients[owner] else {
-            failure = "请先登录该漫画所属平台。"; return
+            failure = tr("请先登录该漫画所属平台。"); return
         }
         do {
             let cache = OnlinePageLoader.shared
@@ -76,7 +76,7 @@ struct OnlineComicReader: View {
                 result = try await renewed.manifest(for: comic)
             }
             try Task.checkCancellation()
-            guard !result.isEmpty else { throw JMError.message("没有可预览的图片。") }
+            guard !result.isEmpty else { throw JMError.message(tr("没有可预览的图片。")) }
             await cache.saveManifest(result, for: comic, owner: owner, generation: generation)
             try Task.checkCancellation()
             pages = result
@@ -115,7 +115,7 @@ private struct OnlinePageView: View {
                 if isVisible {
                     if let image { Image(decorative: image, scale: 1).resizable().scaledToFit().comicImageBrightness() }
                     else if let failure {
-                        VStack { Text(failure).font(.caption); Button("重试此页") { retry += 1 } }.padding()
+                        VStack { Text(tr(failure)).font(.caption); Button(tr("重试此页")) { retry += 1 } }.padding()
                     } else { ProgressView().tint(.primary) }
                 }
             }
@@ -196,11 +196,11 @@ actor OnlinePageLoader {
         let height = max(1, Int(CGFloat(image.height) * ratio))
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            throw JMError.message("图片尺寸过大。")
+            throw JMError.message(tr("图片尺寸过大。"))
         }
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        guard let resized = context.makeImage() else { throw JMError.message("无法读取图片。") }
+        guard let resized = context.makeImage() else { throw JMError.message(tr("无法读取图片。")) }
         return resized
     }
 

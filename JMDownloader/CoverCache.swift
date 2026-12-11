@@ -26,7 +26,7 @@ actor CoverCache {
         return data
     }
     func insert(_ data: Data, key: String) throws {
-        guard UIImage(data: data) != nil else { throw JMError.message("封面格式无效。") }
+        guard UIImage(data: data) != nil else { throw JMError.message(tr("封面格式无效。")) }
         thumbnails.removeObject(forKey: key as NSString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try data.write(to: file(key), options: .atomic)

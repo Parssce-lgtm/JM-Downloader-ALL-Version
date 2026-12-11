@@ -14,9 +14,9 @@ enum SessionVault {
         let status = SecItemUpdate(key(account) as CFDictionary, values as CFDictionary)
         if status == errSecItemNotFound {
             guard SecItemAdd(key(account).merging(values) { _, b in b } as CFDictionary, nil) == errSecSuccess else {
-                throw JMError.message("登录成功，但会话无法保存到钥匙串。")
+                throw JMError.message(tr("登录成功，但会话无法保存到钥匙串。"))
             }
-        } else if status != errSecSuccess { throw JMError.message("会话无法更新到钥匙串。") }
+        } else if status != errSecSuccess { throw JMError.message(tr("会话无法更新到钥匙串。")) }
     }
     static func load(_ account: String) -> ServiceSession? {
         var query = key(account); query[kSecReturnData as String] = true

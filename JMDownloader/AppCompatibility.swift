@@ -31,8 +31,8 @@ enum AppAppearance {
     }
     static var systemDescription: String {
         let version = UIDevice.current.systemVersion
-        if #available(iOS 26.0, *), !forceTraditional { return "iOS \(version) · 液态玻璃" }
-        return "iOS \(version) · 传统 SwiftUI"
+        if #available(iOS 26.0, *), !forceTraditional { return String(format: tr("iOS %@ · 液态玻璃"), version) }
+        return String(format: tr("iOS %@ · 传统 SwiftUI"), version)
     }
 }
 
@@ -97,7 +97,7 @@ struct AppEmptyView: View {
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: systemImage).font(.system(size: 42)).foregroundStyle(.secondary)
-            Text(title).font(.headline)
+            Text(tr(title)).font(.headline)
             if let description { description.font(.subheadline).foregroundStyle(.secondary) }
         }.multilineTextAlignment(.center).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
     }

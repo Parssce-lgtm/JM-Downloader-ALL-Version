@@ -9,6 +9,7 @@ struct ContentView: View {
     let store: AppStore
     @ObservedObject var navigation: AppNavigationState
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.locale) private var locale
     private var settingsIconColor: Color { colorScheme == .dark ? .white : .black }
     @State private var settings = false
     @State private var authorPage: ComicAuthorPage?
@@ -18,6 +19,7 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             libraryWorkspace
+            .id(locale.identifier)
             .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
             .navigationTitle("JM downloader")
             .navigationBarTitleDisplayMode(.inline)
@@ -33,9 +35,9 @@ struct ContentView: View {
             }
             .onChangeCompat(of: store.account) { _, _ in resetPages() }
             .onChangeCompat(of: store.platform) { _, _ in resetPages() }
-            .alert("提示", isPresented: Binding(get: { store.alert != nil && !settings }, set: { if !$0 && !settings { store.alert = nil } })) {
-                Button("好") { store.alert = nil }
-            } message: { Text(store.alert ?? "") }
+            .alert(tr("提示"), isPresented: Binding(get: { store.alert != nil && !settings }, set: { if !$0 && !settings { store.alert = nil } })) {
+                Button(tr("好")) { store.alert = nil }
+            } message: { Text(tr(store.alert ?? "")) }
         }.scrollDismissesKeyboard(.interactively)
             .background(WindowBottomInsetReader(inset: $bottomInset))
     }
@@ -82,7 +84,7 @@ struct ContentView: View {
         Button(action: scrollToTop) {
             Text("JM downloader").font(.headline).foregroundStyle(.primary)
                 .padding(.horizontal, 24).frame(minHeight: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityHint("返回当前页顶部")
+        }.buttonStyle(.plain).accessibilityHint(tr("返回当前页顶部"))
             .accessibilityIdentifier("workspaceTitle")
     }
 
@@ -100,7 +102,7 @@ struct ContentView: View {
                 .foregroundStyle(settingsIconColor)
         }
         .tint(settingsIconColor)
-        .accessibilityLabel("设置")
+        .accessibilityLabel(tr("设置"))
         .accessibilityIdentifier("settings")
     }
     private func resetPages() {
@@ -306,16 +308,16 @@ private struct LibraryModuleView: View {
         VStack(spacing: 8) {
             controls
             if showSearch {
-                LibrarySearchField(prompt: "漫画名、#标签或标签A+标签B", query: $pageState.query,
+                LibrarySearchField(prompt: tr("漫画名、#标签或标签A+标签B"), query: $pageState.query,
                                    focused: $searchFocused, fieldID: "comicSearchField",
                                    submitID: "submitComicSearch", submit: submitSearch)
                     .task { searchFocused = true }
             }
             if globalSearch {
                 HStack {
-                    Text("搜索：" + submittedQuery).lineLimit(1).foregroundStyle(.secondary)
+                    Text(tr("搜索：") + submittedQuery).lineLimit(1).foregroundStyle(.secondary)
                     Spacer()
-                    Button(tab == .recommendations ? "返回推荐" : "返回收藏") { exitSearch() }
+                    Button(tab == .recommendations ? tr("返回推荐") : tr("返回收藏")) { exitSearch() }
                         .buttonStyle(.plain).foregroundStyle(.primary)
                         .fixedSize().contentShape(Rectangle())
                         .accessibilityIdentifier("exitComicSearch")
@@ -352,7 +354,7 @@ private struct LibraryModuleView: View {
                             } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: "folder").frame(width: 24)
-                                    Text(group.title).lineLimit(1)
+                                    Text(group.id == "other" ? tr(group.title) : group.title).lineLimit(1)
                                     Spacer(minLength: 8)
                                     Text(group.comics.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
                                 }.foregroundStyle(.primary)
@@ -366,7 +368,7 @@ private struct LibraryModuleView: View {
                         if searchState.searching {
                             ProgressView().tint(.primary).padding(.vertical, 8)
                         } else {
-                            Button(searchState.failure == nil ? "加载更多" : "重试加载更多") {
+                            Button(searchState.failure == nil ? tr("加载更多") : tr("重试加载更多")) {
                                 store.search(submittedQuery, page: next, scope: searchScope)
                             }
                             .task(id: next) {
@@ -417,50 +419,50 @@ private struct LibraryModuleView: View {
                 let folders = Array(Set(store.favorites.flatMap(\.folders))).sorted()
                 StableControl(key: FolderMenuState(pageOwner: ObjectIdentifier(pageState), selected: folder, folders: folders)) {
                     Menu {
-                        Button("全部收藏夹") { exitSearch(); folder = "全部收藏夹" }
+                        Button(tr("全部收藏夹")) { exitSearch(); folder = "全部收藏夹" }
                         ForEach(folders, id: \.self) { item in
-                            Button(item) { exitSearch(); folder = item }
+                            Button(folderName(item)) { exitSearch(); folder = item }
                         }
                         Divider()
-                        AppButton("已收藏的作者", systemImage: "person.2", action: onSavedAuthors)
+                        AppButton(tr("已收藏的作者"), systemImage: "person.2", action: onSavedAuthors)
                             .accessibilityIdentifier("savedAuthors")
-                    } label: { Label(folder == "全部收藏夹" ? "收藏夹" : folder, systemImage: "folder").lineLimit(1) }
+                    } label: { Label(folder == "全部收藏夹" ? tr("收藏夹") : folderName(folder), systemImage: "folder").lineLimit(1) }
                     .menuOrder(.fixed)
                 }.equatable()
             }
             Spacer(minLength: 0)
             StableControl(key: menuState) {
                 Menu {
-                    AppButton("选择漫画", systemImage: "checkmark.circle") { beginSelection(.download) }
+                    AppButton(tr("选择漫画"), systemImage: "checkmark.circle") { beginSelection(.download) }
                     if tab == .favorites {
-                        AppButton(mode == .hide ? "取消选择" : "选择拉入黑名单", systemImage: mode == .hide ? "xmark.circle" : "nosign") {
+                        AppButton(mode == .hide ? tr("取消选择") : tr("选择拉入黑名单"), systemImage: mode == .hide ? "xmark.circle" : "nosign") {
                             if mode == .hide { endSelection() } else { beginSelection(.hide) }
                         }
                         Divider()
-                        AppButton("刷新当前列表", systemImage: "arrow.clockwise") { refreshCurrentList() }
-                        AppButton(showDownloadedFavorites ? "隐藏已下载" : "查看已下载", systemImage: "checkmark.circle") {
+                        AppButton(tr("刷新当前列表"), systemImage: "arrow.clockwise") { refreshCurrentList() }
+                        AppButton(showDownloadedFavorites ? tr("隐藏已下载") : tr("查看已下载"), systemImage: "checkmark.circle") {
                             showDownloadedFavorites.toggle(); endSelection()
                         }
 
                     } else {
-                        AppButton("刷新列表", systemImage: "arrow.clockwise") { refreshCurrentList() }
+                        AppButton(tr("刷新列表"), systemImage: "arrow.clockwise") { refreshCurrentList() }
                         Divider()
                         if store.preferences.thumbnailPreviewEnabled != true {
-                            AppButton(showDownloadedRecommendations ? "隐藏已下载" : "查看已下载", systemImage: "checkmark.circle") {
+                            AppButton(showDownloadedRecommendations ? tr("隐藏已下载") : tr("查看已下载"), systemImage: "checkmark.circle") {
                                 showDownloadedRecommendations.toggle(); endSelection()
                             }
                         }
                     }
                     Divider()
-                    AppButton("分类", systemImage: categorizes ? "checkmark" : "circle") {
+                    AppButton(tr("分类"), systemImage: categorizes ? "checkmark" : "circle") {
                         var preferences = store.preferences
                         if tab == .favorites { preferences.favoritesCategorized = !categorizes }
                         else { preferences.recommendationsCategorized = !categorizes }
                         store.savePreferences(preferences)
-                    }.accessibilityValue(categorizes ? "已开启" : "已关闭")
+                    }.accessibilityValue(categorizes ? tr("已开启") : tr("已关闭"))
                     PreviewModeMenuButton(store: store, usesThumbnails: usesLibraryThumbnails)
                         .disabled(categorizes)
-                } label: { Label("更多", systemImage: "ellipsis.circle") }
+                } label: { Label(tr("更多"), systemImage: "ellipsis.circle") }
                     .menuOrder(.fixed)
                     .accessibilityIdentifier("libraryMore-" + tab.rawValue)
             }.equatable()
@@ -469,12 +471,12 @@ private struct LibraryModuleView: View {
     }
     private var selectionBar: some View {
         HStack {
-            Button(selected.count == selectionIDs.count && !selectionIDs.isEmpty ? "取消全选" : "全选") {
+            Button(selected.count == selectionIDs.count && !selectionIDs.isEmpty ? tr("取消全选") : tr("全选")) {
                 if selected == Set(selectionIDs) { selected = [] } else { selected = Set(selectionIDs) }
             }
-            Text("已选 \(selected.count)").foregroundStyle(.secondary)
+            Text(String(format: tr("已选 %ld"), selected.count)).foregroundStyle(.secondary)
             Spacer()
-            Button(mode == .hide ? "拉入黑名单" : "下载") {
+            Button(mode == .hide ? tr("拉入黑名单") : tr("下载")) {
                 if tab == .downloads {
                     for job in tasks where selected.contains(job.id.uuidString) && [.paused, .deleted, .failed].contains(job.state) {
                         store.resumeJob(job.id)
@@ -486,7 +488,7 @@ private struct LibraryModuleView: View {
                 if mode == .hide { store.addToBlacklist(items); endSelection() }
                 else { requestDownload(items, anchor: "selection"); if downloadAnchor == nil { endSelection() } }
             }.disabled(selected.isEmpty)
-            Button("取消") { endSelection() }
+            Button(tr("取消")) { endSelection() }
         }.font(.caption.weight(.medium))
             .popover(isPresented: downloadBinding("selection"), attachmentAnchor: .rect(.bounds), arrowEdge: nil) { cardActionContent }
     }
@@ -497,23 +499,23 @@ private struct LibraryModuleView: View {
         if busy {
             let loadingFavorites = tab == .favorites && !globalSearch
             state = loadingFavorites ? .loading : .searching
-            title = loadingFavorites ? "正在加载" : "正在搜索…"
+            title = loadingFavorites ? tr("正在加载") : tr("正在搜索…")
             identifier = "librarySearching"
         } else if failed {
             let disconnected = failureKind == .network
             state = disconnected ? .disconnected : .failed
-            title = disconnected ? "网络已断开" : "加载失败"
+            title = disconnected ? tr("网络已断开") : tr("加载失败")
             identifier = disconnected ? "libraryDisconnected" : "libraryFailed"
         } else {
             state = .empty
-            title = "这里还没有漫画"
+            title = tr("这里还没有漫画")
             identifier = "libraryEmpty"
         }
         return LibraryStatusMessage(state: state, title: title, identifier: identifier) {
             if !busy && failed && !store.connected {
-                Button("前往账号设置") { onSettings() }.buttonStyle(.bordered)
+                Button(tr("前往账号设置")) { onSettings() }.buttonStyle(.bordered)
             } else if !busy && !failed {
-                Text(globalSearch ? "试试其他漫画名、编号或标签" : (tab == .recommendations && store.favorites.isEmpty ? "收藏漫画后，会根据收藏标签推荐" : "已下载漫画默认收起，可在更多中查看"))
+                Text(globalSearch ? tr("试试其他漫画名、编号或标签") : (tab == .recommendations && store.favorites.isEmpty ? tr("收藏漫画后，会根据收藏标签推荐") : tr("已下载漫画默认收起，可在更多中查看")))
             }
         }
     }
@@ -531,7 +533,7 @@ private struct LibraryModuleView: View {
             .contextMenu {
                 StableControl(key: ComicContextMenuState(owner: ObjectIdentifier(store), account: store.account, comic: comic, reference: tab.rawValue + anchor, flags: [mode == .none, canDownload, store.scanningDownloads, store.preferences.onlinePreviewEnabled == true, store.isComicBlacklisted(comic)])) {
                     if mode == .none && canDownload {
-                        AppButton("下载漫画", systemImage: "arrow.down") {
+                        AppButton(tr("下载漫画"), systemImage: "arrow.down") {
                             requestDownload([comic], anchor: anchor)
                         }.disabled(store.scanningDownloads)
                     }
@@ -559,29 +561,29 @@ private struct LibraryModuleView: View {
             if mode != .none { checkmark(comic.id) }
             Button { if mode != .none { toggle(comic.id) } else { previewComic = comic } } label: {
                 CoverView(comic: comic, preferences: store.preferences).frame(width: 48, height: 68).clipShape(RoundedRectangle(cornerRadius: 8))
-            }.buttonStyle(.plain).accessibilityLabel("预览封面 " + comic.title)
+            }.buttonStyle(.plain).accessibilityLabel(tr("预览封面 ") + comic.title)
                 .accessibilityIdentifier("cover-" + comic.id)
             VStack(alignment: .leading, spacing: 5) {
                 Text(comic.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                Text(comic.reason.isEmpty ? comic.reference : comic.reason).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                Text(comic.reason.isEmpty ? comic.reference : tr(comic.reason)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
             if mode == .none {
                 if isDownloaded {
                     Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(.primary)
-                        .accessibilityLabel("已下载 \(comic.title)").accessibilityIdentifier("downloaded-" + comic.id)
+                        .accessibilityLabel(String(format: tr("已下载 %@"), comic.title)).accessibilityIdentifier("downloaded-" + comic.id)
                 } else if isRunning {
                     ProgressView().tint(.primary).controlSize(.regular).frame(width: 28, height: 28)
-                        .accessibilityLabel("正在下载 " + comic.title).accessibilityIdentifier("downloading-" + comic.id)
+                        .accessibilityLabel(tr("正在下载 ") + comic.title).accessibilityIdentifier("downloading-" + comic.id)
                 } else {
                     Button { requestDownload([comic], anchor: "library:" + DownloadCatalog.key(comic)) } label: { Image(systemName: "arrow.down.circle.fill").font(.title2) }
-                        .accessibilityLabel("下载 \(comic.title)").disabled(store.scanningDownloads)
+                        .accessibilityLabel(String(format: tr("下载 %@"), comic.title)).disabled(store.scanningDownloads)
                 }
             }
         }.padding(12).frame(minHeight: 92).modifier(ComicCardStyle())
             .opacity(tab == .recommendations && store.isPendingDislike(comic) ? 0.45 : 1)
             .accessibilityElement(children: .contain).accessibilityIdentifier("comicCard-" + comic.id)
-            .accessibilityValue(tab == .recommendations && store.isPendingDislike(comic) ? "已标记不喜欢，刷新后隐藏" : "")
+            .accessibilityValue(tab == .recommendations && store.isPendingDislike(comic) ? tr("已标记不喜欢，刷新后隐藏") : "")
             .contentShape(Rectangle()).appTapAtLocation { location in
                 if mode != .none { toggle(comic.id) }
                 else if location.x <= layout.cardWidth * 0.8 { previewComic = comic }
@@ -596,34 +598,34 @@ private struct LibraryModuleView: View {
     private var queueControls: some View {
         VStack(spacing: 6) {
             HStack {
-                AppButton("全部开始", systemImage: "play.fill") { store.startAll() }.accessibilityIdentifier("startAll")
+                AppButton(tr("全部开始"), systemImage: "play.fill") { store.startAll() }.accessibilityIdentifier("startAll")
                 Spacer()
-                AppButton("全部暂停", systemImage: "pause.fill") { store.pauseAll() }.accessibilityIdentifier("pauseAll")
+                AppButton(tr("全部暂停"), systemImage: "pause.fill") { store.pauseAll() }.accessibilityIdentifier("pauseAll")
                 StableControl(key: menuState) {
                     Menu {
-                        Button("选择任务") { beginSelection(.download) }
-                        Button("删除任务及下载缓存", role: .destructive) {
+                        Button(tr("选择任务")) { beginSelection(.download) }
+                        Button(tr("删除任务及下载缓存"), role: .destructive) {
                             if mode == .none { beginSelection(.download) }
                             else if !selected.isEmpty { deleteIDs = selected; deleteAnchor = "queue" }
                         }.disabled(mode != .none && selected.isEmpty)
                         Divider()
                         PreviewModeMenuButton(store: store, usesThumbnails: store.preferences.thumbnailPreviewEnabled == true)
                         if store.preferences.downloadCodeEnabled == true {
-                            AppButton("粘贴下载码", systemImage: "doc.on.clipboard") { showDownloadCodeImport = true }
+                            AppButton(tr("粘贴下载码"), systemImage: "doc.on.clipboard") { showDownloadCodeImport = true }
                                 .accessibilityIdentifier("importDownloadCode")
                         }
                     } label: { Image(systemName: "ellipsis.circle") }
                     .menuOrder(.fixed)
-                    .accessibilityLabel("任务操作")
+                    .accessibilityLabel(tr("任务操作"))
                 }.equatable()
                     .popover(isPresented: deletionBinding("queue"), attachmentAnchor: .rect(.bounds), arrowEdge: nil) {
                         deletionContent
                     }
             }.libraryControlRow()
             HStack {
-                Label("漫画下载状态", systemImage: "arrow.down.to.line.compact").font(.headline)
+                Label(tr("漫画下载状态"), systemImage: "arrow.down.to.line.compact").font(.headline)
                 Spacer()
-                Text("\(tasks.count) 个任务").font(.caption).foregroundStyle(.secondary)
+                Text(String(format: tr("%ld 个任务"), tasks.count)).font(.caption).foregroundStyle(.secondary)
             }.frame(minHeight: AppLayout.libraryControlRowHeight)
             if mode != .none { selectionBar }
         }
@@ -636,8 +638,8 @@ private struct LibraryModuleView: View {
                 LazyVStack(spacing: 9) {
                     Color.clear.frame(height: 0).id("queueTop")
                     if displayed.isEmpty {
-                        LibraryStatusMessage(state: .queue, title: "下载队列空空的", identifier: "queueEmpty") {
-                            Text("选一本漫画开始，进度会显示在这里")
+                        LibraryStatusMessage(state: .queue, title: tr("下载队列空空的"), identifier: "queueEmpty") {
+                            Text(tr("选一本漫画开始，进度会显示在这里"))
                         }
                     }
                     ForEach(displayed) { job in jobRow(job).id(job.id) }
@@ -661,7 +663,7 @@ private struct LibraryModuleView: View {
             if mode != .none { checkmark(job.id.uuidString) }
             Button { if mode != .none { toggle(job.id.uuidString) } else { previewComic = job.comic } } label: {
                 CoverView(comic: job.comic, preferences: store.preferences).frame(width: 48, height: 68).clipShape(RoundedRectangle(cornerRadius: 8))
-            }.buttonStyle(.plain).accessibilityLabel("预览封面 " + job.comic.title)
+            }.buttonStyle(.plain).accessibilityLabel(tr("预览封面 ") + job.comic.title)
                 .accessibilityIdentifier("cover-" + job.comic.id)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top) {
@@ -676,11 +678,11 @@ private struct LibraryModuleView: View {
                 JobProgressBar(value: job.displayProgress, reversed: job.state == .exporting)
                     .accessibilityIdentifier("jobProgress-" + job.comic.id)
                 HStack {
-                    Text(job.state.label).foregroundStyle(job.state == .failed ? .red : .secondary).accessibilityIdentifier("jobState-" + job.comic.id)
+                    Text(tr(job.state.label)).foregroundStyle(job.state == .failed ? .red : .secondary).accessibilityIdentifier("jobState-" + job.comic.id)
                     Spacer()
-                    Text(job.progressLabel).accessibilityIdentifier("jobProgressLabel-" + job.comic.id)
+                    Text(tr(job.progressLabel)).accessibilityIdentifier("jobProgressLabel-" + job.comic.id)
                 }.font(.caption2).monospacedDigit()
-                if !job.message.isEmpty { Text(job.message).font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
+                if !job.message.isEmpty { Text(tr(job.message)).font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
             }
         }.padding(12).frame(minHeight: 92).modifier(ComicCardStyle())
             .accessibilityElement(children: .contain).accessibilityIdentifier("jobCard-" + job.comic.id)
@@ -690,9 +692,9 @@ private struct LibraryModuleView: View {
             }
             .contextMenu {
                 StableControl(key: ComicContextMenuState(owner: ObjectIdentifier(store), account: store.account, comic: job.comic, reference: job.id.uuidString + (job.output?.absoluteString ?? ""), flags: [job.state.isRunning, store.preferences.onlinePreviewEnabled == true, store.isComicBlacklisted(job.comic)])) {
-                    if job.state.isRunning { AppButton("暂停下载", systemImage: "pause") { store.engine.pause(job.id) } }
+                    if job.state.isRunning { AppButton(tr("暂停下载"), systemImage: "pause") { store.engine.pause(job.id) } }
                     comicMenu(job.comic, anchor: "job:" + job.id.uuidString, task: job)
-                    if let output = job.output { ShareLink(item: output) { Label("分享 PDF", systemImage: "square.and.arrow.up") } }
+                    if let output = job.output { ShareLink(item: output) { Label(tr("分享 PDF"), systemImage: "square.and.arrow.up") } }
                 }.equatable()
             }
             .popover(isPresented: jobConfirmationBinding("job:" + job.id.uuidString), attachmentAnchor: .rect(.bounds), arrowEdge: nil) {
@@ -702,23 +704,23 @@ private struct LibraryModuleView: View {
     }
     @ViewBuilder private func taskButton(_ job: DownloadJob) -> some View {
         if job.state == .completed {
-            if let output = job.output { ShareLink(item: output) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("分享 PDF") }
+            if let output = job.output { ShareLink(item: output) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel(tr("分享 PDF")) }
         } else if [.paused, .failed, .deleted].contains(job.state) {
-            Button { requestDownload([job.comic], anchor: "job:" + job.id.uuidString, resume: job.id) } label: { Image(systemName: "play.circle.fill").font(.title3) }.accessibilityLabel("继续下载").accessibilityIdentifier("resume-" + job.comic.id)
+            Button { requestDownload([job.comic], anchor: "job:" + job.id.uuidString, resume: job.id) } label: { Image(systemName: "play.circle.fill").font(.title3) }.accessibilityLabel(tr("继续下载")).accessibilityIdentifier("resume-" + job.comic.id)
         } else {
-            Button { store.engine.pause(job.id) } label: { Image(systemName: "pause.circle").font(.title3) }.accessibilityLabel("暂停下载")
+            Button { store.engine.pause(job.id) } label: { Image(systemName: "pause.circle").font(.title3) }.accessibilityLabel(tr("暂停下载"))
         }
     }
     @ViewBuilder private func comicMenu(_ comic: Comic, anchor: String, task: DownloadJob? = nil) -> some View {
-        if tab == .downloads { AppButton("详细信息", systemImage: "info.circle") { previewComic = comic } }
-        AppButton("查看作者信息", systemImage: "person.crop.circle") { onAuthor(comic) }
+        if tab == .downloads { AppButton(tr("详细信息"), systemImage: "info.circle") { previewComic = comic } }
+        AppButton(tr("查看作者信息"), systemImage: "person.crop.circle") { onAuthor(comic) }
         if store.preferences.onlinePreviewEnabled == true && (tab == .favorites || tab == .recommendations) {
-            AppButton("在线预览", systemImage: "book") { onlineComic = comic }
+            AppButton(tr("在线预览"), systemImage: "book") { onlineComic = comic }
         }
-        AppButton("拉入黑名单", systemImage: "nosign") { store.addToBlacklist([comic], forAccount: task?.owner) }
+        AppButton(tr("拉入黑名单"), systemImage: "nosign") { store.addToBlacklist([comic], forAccount: task?.owner) }
             .disabled(store.isAutomaticExcluded(comic, owner: task?.owner))
         if let task {
-            AppButton("删除任务及下载缓存", systemImage: "trash", role: .destructive) {
+            AppButton(tr("删除任务及下载缓存"), systemImage: "trash", role: .destructive) {
                 deleteIDs = [task.id.uuidString]; deleteAnchor = anchor
             }
         }
@@ -755,7 +757,7 @@ private struct LibraryModuleView: View {
     @ViewBuilder private var cardActionContent: some View {
         if downloadAnchor != nil {
             ComicConfirmationPopover(
-                title: pendingDownloads.count == 1 ? "该漫画在黑名单中，是否下载？" : "包含黑名单漫画，是否下载？",
+                title: pendingDownloads.count == 1 ? tr("该漫画在黑名单中，是否下载？") : tr("包含黑名单漫画，是否下载？"),
                 message: "", tint: store.preferences.accent,
                 identifier: "confirmExcludedDownload", singleLine: true) {
                     if let id = pendingResume { store.resumeJob(id, confirmedExcluded: true) }
@@ -766,7 +768,7 @@ private struct LibraryModuleView: View {
     }
     private var deletionContent: some View {
         ComicConfirmationPopover(
-            title: "删除任务及缓存？",
+            title: tr("删除任务及缓存？"),
             message: "", tint: .red, identifier: "confirmDelete",
             destructive: true, singleLine: true) {
                 let ids = deleteIDs
@@ -778,11 +780,11 @@ private struct LibraryModuleView: View {
         Image(systemName: selected.contains(id) ? "checkmark.circle.fill" : "circle")
             .font(.title2).foregroundStyle(selected.contains(id) ? store.preferences.accent : Color.secondary)
             .frame(width: 28).transition(.move(edge: .leading).combined(with: .opacity))
-            .accessibilityLabel(selected.contains(id) ? "已选择" : "未选择")
+            .accessibilityLabel(selected.contains(id) ? tr("已选择") : tr("未选择"))
     }
     private func toggle(_ id: String) { if !selected.insert(id).inserted { selected.remove(id) } }
     private var searchButton: some View {
-        AppButton("搜索", systemImage: "magnifyingglass") {
+        AppButton(tr("搜索"), systemImage: "magnifyingglass") {
             showSearch = true; searchFocused = true; endSelection()
         }.accessibilityIdentifier("openComicSearch")
     }
@@ -809,7 +811,7 @@ struct ComicConfirmationPopover: View {
     let identifier: String
     var destructive = false
     var singleLine = false
-    var confirmationLabel = "确认"
+    var confirmationLabel = tr("确认")
     let action: () -> Void
 
     var body: some View {
@@ -897,7 +899,7 @@ struct JobProgressBar: View {
                 Capsule().fill(Color.primary).frame(width: geometry.size.width * min(1, max(0, value)))
             }
         }.frame(height: 4).animation(.linear(duration: 0.2), value: value)
-            .accessibilityLabel(reversed ? "PDF 合成进度，从右向左" : "图片下载进度")
+            .accessibilityLabel(reversed ? tr("PDF 合成进度，从右向左") : tr("图片下载进度"))
             .accessibilityValue("\(Int(value * 100))%")
     }
 }
@@ -978,8 +980,8 @@ struct ComicCardStyle: ViewModifier {
         let failure = state.globalSearch ? search.failure : (page == .favorites ? store.favoriteFailure : (store.recommendationFailure ?? store.favoriteFailure))
         let kind = !store.connected ? LibraryFailureKind.load : (state.globalSearch ? search.failureKind : (page == .favorites ? store.favoriteFailureKind : (store.recommendationFailureKind ?? store.favoriteFailureKind))) ?? .load
         let busy = store.signingIn || (state.globalSearch ? search.searching : (page == .favorites ? store.refreshing : (store.recommending || store.refreshing)))
-        return failure.map { (kind == .network ? "网络已断开 · " : "加载失败 · ") + $0 }
-            ?? (busy ? progress.text : (progress.fraction == 1 ? progress.stage : "准备就绪"))
+        return failure.map { (kind == .network ? tr("网络已断开 · ") : tr("加载失败 · ")) + tr($0) }
+            ?? (busy ? tr(progress.text) : (progress.fraction == 1 ? tr(progress.stage) : tr("准备就绪")))
     }
 }
 
@@ -1031,7 +1033,7 @@ struct CoverPreview: View {
                                 .comicImageBrightness()
                                 .clipShape(RoundedRectangle(cornerRadius: 18))
                                 .accessibilityIdentifier("detailCoverImage")
-                                .accessibilityLabel("漫画封面")
+                                .accessibilityLabel(tr("漫画封面"))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         } else {
                             ProgressView().tint(.primary).controlSize(.large)
@@ -1041,11 +1043,11 @@ struct CoverPreview: View {
                     Text(comic.title).font(.title2.bold())
                     Text(comic.reference).font(.subheadline).foregroundStyle(.secondary)
                     if !comic.tags.isEmpty { Text(comic.tags.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary) }
-                    HStack { Label(comic.folders.joined(separator: "、"), systemImage: "folder"); Spacer(); Text(comic.reason).foregroundStyle(.secondary) }.font(.footnote)
+                    HStack { Label(comic.folders.map(folderName).joined(separator: tr("、")), systemImage: "folder"); Spacer(); Text(tr(comic.reason)).foregroundStyle(.secondary) }.font(.footnote)
                 }.padding().frame(maxWidth: 600).frame(maxWidth: .infinity)
             }
-            }.navigationTitle("封面详情").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Text("完成").foregroundStyle(.primary) }.tint(.primary) } }
+            }.navigationTitle(tr("封面详情")).navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Text(tr("完成")).foregroundStyle(.primary) }.tint(.primary) } }
         }.task {
             do { image = UIImage(data: try await CoverCache.shared.load(comic: comic, preferences: preferences)) } catch { }
         }.tint(preferences.accent).preferredColorScheme(preferences.colorScheme)

@@ -8,7 +8,7 @@ enum NetworkConfiguration {
             guard !host.contains("://"), !host.contains("/"), !host.contains("@"),
                   let port = NWEndpoint.Port(rawValue: UInt16(clamping: preferences.proxyPort)),
                   (1...65535).contains(preferences.proxyPort) else {
-                throw JMError.message("代理请分别填写主机和 1–65535 端口；不支持带认证信息的地址。")
+                throw JMError.message(tr("代理请分别填写主机和 1–65535 端口；不支持带认证信息的地址。"))
             }
             if #available(iOS 17.0, *) {
                 config.proxyConfigurations = [ProxyConfiguration(httpCONNECTProxy: .hostPort(host: .init(host), port: port))]
@@ -95,7 +95,7 @@ actor JMAPI: ComicAPI {
         return ""
     }
     private func raw(_ path: String, query: [String: String] = [:], form: [String: String]? = nil) async throws -> (Data, String) {
-        var lastError: Error = JMError.message("无法连接 API。")
+        var lastError: Error = JMError.message(tr("无法连接 API。"))
         let requestCookies = cookies
         let cookieHost = pinned
         let authenticated = !(requestCookies["AVS"] ?? "").isEmpty
@@ -105,7 +105,7 @@ actor JMAPI: ComicAPI {
                 var components = URLComponents()
                 components.scheme = "https"; components.host = host; components.path = path
                 components.queryItems = query.sorted(by: { $0.key < $1.key }).map { URLQueryItem(name: $0.key, value: $0.value) }
-                guard let url = components.url else { throw JMError.message("API 地址无效。") }
+                guard let url = components.url else { throw JMError.message(tr("API 地址无效。")) }
                 let ts = String(Int(Date().timeIntervalSince1970))
                 var request = URLRequest(url: url)
                 request.timeoutInterval = 8
@@ -122,11 +122,11 @@ actor JMAPI: ComicAPI {
                 }
                 let (data, response) = try await session.data(for: request)
                 try Task.checkCancellation()
-                guard let http = response as? HTTPURLResponse else { throw JMError.message("API 响应无效。") }
+                guard let http = response as? HTTPURLResponse else { throw JMError.message(tr("API 响应无效。")) }
                 if http.statusCode == 200, path != "/chapter_view_template",
                    data.first(where: { ![9, 10, 13, 32].contains($0) }) != UInt8(ascii: "{") {
                     routes.failed(host)
-                    lastError = JMError.message("API 未返回有效 JSON。")
+                    lastError = JMError.message(tr("API 未返回有效 JSON。"))
                     continue
                 }
                 if (http.statusCode == 200 || http.statusCode == 401), host != cookieHost, authenticated {
@@ -135,7 +135,7 @@ actor JMAPI: ComicAPI {
                 }
                 if http.statusCode == 401 { throw JMError.authenticationExpired }
                 guard http.statusCode == 200 else {
-                    let error = JMError.message("连接失败（HTTP \(http.statusCode)），请检查线路或稍后重试。")
+                    let error = JMError.message(String(format: tr("连接失败（HTTP %ld），请检查线路或稍后重试。"), http.statusCode))
                     guard RouteHealth.retryableHTTP(http.statusCode) else { throw error }
                     routes.failed(host)
                     lastError = error
@@ -158,12 +158,12 @@ actor JMAPI: ComicAPI {
     private func request(_ path: String, query: [String: String] = [:], form: [String: String]? = nil) async throws -> [String: Any] {
         let (data, ts) = try await raw(path, query: query, form: form)
         guard let envelope = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw JMError.message("API 未返回有效 JSON。")
+            throw JMError.message(tr("API 未返回有效 JSON。"))
         }
         guard text(envelope["code"]) == "200" else {
             let code = text(envelope["code"])
             if code == "401" { throw JMError.authenticationExpired }
-            throw JMError.message("站点拒绝请求，请检查账号或线路（\(code)）。")
+            throw JMError.message(String(format: tr("站点拒绝请求，请检查账号或线路（%@）。"), code))
         }
         if let object = envelope["data"] as? [String: Any] { return object }
         // Removed albums are reported by the service as code=200, data=[].
@@ -172,19 +172,19 @@ actor JMAPI: ComicAPI {
             throw RecommendationDetailUnavailable()
         }
         guard let encoded = envelope["data"] as? String else {
-            throw JMError.message("API 数据结构已变化。")
+            throw JMError.message(tr("API 数据结构已变化。"))
         }
         let decoded = try JSONSerialization.jsonObject(with: JMCrypto.decrypt(encoded, timestamp: ts))
         if let object = decoded as? [String: Any] { return object }
         if path == "/album", decoded is [Any] || decoded is NSNull { throw RecommendationDetailUnavailable() }
-        throw JMError.message("API 数据结构已变化。")
+        throw JMError.message(tr("API 数据结构已变化。"))
     }
     func login(username: String, password: String) async throws {
         let setting = try await request("/setting")
         let remoteVersion = text(setting["jm3_version"])
         if remoteVersion.range(of: #"^\d+\.\d+\.\d+$"#, options: .regularExpression) != nil { version = remoteVersion }
         let data = try await request("/login", form: ["username": username, "password": password])
-        guard !text(data["uid"]).isEmpty, !text(data["s"]).isEmpty else { throw JMError.message("登录失败，请检查用户名和密码。") }
+        guard !text(data["uid"]).isEmpty, !text(data["s"]).isEmpty else { throw JMError.message(tr("登录失败，请检查用户名和密码。")) }
         cookies["AVS"] = text(data["s"])
     }
     private func comics(_ rows: [[String: Any]], folder: String? = nil) throws -> [Comic] {
@@ -200,9 +200,9 @@ actor JMAPI: ComicAPI {
     }
     private func favoritePage(_ folder: String, name: String, page: Int) async throws -> FavoritePage {
         let data = try await request("/favorite", query: ["folder_id": folder, "page": "\(page)", "o": "mr"])
-        guard let rows = data["list"] as? [[String: Any]], let total = Int(text(data["total"])), total >= 0 else { throw JMError.message("收藏列表数据不完整，请重试。") }
+        guard let rows = data["list"] as? [[String: Any]], let total = Int(text(data["total"])), total >= 0 else { throw JMError.message(tr("收藏列表数据不完整，请重试。")) }
         let count = max(1, (total + 19) / 20)
-        guard count <= 10000 else { throw JMError.message("收藏分页异常。") }
+        guard count <= 10000 else { throw JMError.message(tr("收藏分页异常。")) }
         let folders = try (data["folder_list"] as? [[String: Any]] ?? []).map { (try Validation.numericID(text($0["FID"])), text($0["name"])) }
         return FavoritePage(comics: try comics(rows, folder: name), pages: count, folders: folders)
     }
@@ -216,18 +216,18 @@ actor JMAPI: ComicAPI {
             let first = try await favoritePage(id, name: name, page: 1)
             knownPages += first.pages
             completedPages += 1
-            await progress(.step("读取收藏分页", completedPages, knownPages))
+            await progress(.step(tr("读取收藏分页"), completedPages, knownPages))
             let countBefore = completedPages, total = knownPages
             let remaining = first.pages > 1 ? Array(2...first.pages) : []
             let rest = try await ConcurrentLoad.map(remaining, onValue: { _, _, count in
-                await progress(.step("读取收藏分页", countBefore + count, total))
+                await progress(.step(tr("读取收藏分页"), countBefore + count, total))
             }) { try await self.favoritePage(id, name: name, page: $0) }
             completedPages += rest.count
             var signatures = Set<String>()
             for page in [first] + rest {
                 let entries = page.comics
                 let signature = entries.map(\.id).joined(separator: ",")
-                guard (entries.isEmpty && first.pages == 1) || (!entries.isEmpty && signatures.insert(signature).inserted) else { throw JMError.message("收藏分页重复或缺失，请重新刷新。") }
+                guard (entries.isEmpty && first.pages == 1) || (!entries.isEmpty && signatures.insert(signature).inserted) else { throw JMError.message(tr("收藏分页重复或缺失，请重新刷新。")) }
                 for comic in entries {
                     if var existing = result[comic.id] {
                         if !existing.folders.contains(name) { existing.folders.append(name) }
@@ -278,12 +278,12 @@ actor JMAPI: ComicAPI {
             tagMode = false
             indexes = [page]
         case .tag(let tag):
-            guard !tag.isEmpty else { throw JMError.message("请输入 # 后面的标签。") }
+            guard !tag.isEmpty else { throw JMError.message(tr("请输入 # 后面的标签。")) }
             terms = ComicSearchQuery.variants(tag)
             tagMode = true
             indexes = [page]
         case .tags(let tags):
-            guard tags.count >= 2, tags.allSatisfy({ !$0.isEmpty }) else { throw JMError.message("请输入完整标签。") }
+            guard tags.count >= 2, tags.allSatisfy({ !$0.isEmpty }) else { throw JMError.message(tr("请输入完整标签。")) }
             let samples = try await ConcurrentLoad.map(tags, limit: 2) { tag in
                 try await ConcurrentLoad.map(ComicSearchQuery.variants(tag), limit: 2) { term in
                     try await self.sortedSearchPage(term, page: 1, sort: .latest, mainTag: "3")
@@ -363,7 +363,7 @@ actor JMAPI: ComicAPI {
             let album = try await request("/album", query: ["id": try Validation.numericID(text(data["redirect_aid"]))])
             return SearchPage(query: query, comics: try comics([album]), total: 1, hasMore: false)
         }
-        guard let rows = data["content"] as? [[String: Any]] else { throw JMError.message("搜索列表数据不完整。") }
+        guard let rows = data["content"] as? [[String: Any]] else { throw JMError.message(tr("搜索列表数据不完整。")) }
         let total = Int(text(data["total"]))
         let hasMore = !rows.isEmpty && (total.map { page * rows.count < $0 } ?? true)
         return SearchPage(query: query, comics: try comics(rows), total: total ?? rows.count, hasMore: hasMore)
@@ -394,7 +394,7 @@ actor JMAPI: ComicAPI {
     }
     func downloadMetadata(for comic: Comic) async throws -> Comic {
         let data = try await request("/album", query: ["id": try Validation.numericID(comic.id)])
-        guard let full = try comics([data]).first, full.id == comic.id else { throw JMError.message("漫画信息不完整，请重试。") }
+        guard let full = try comics([data]).first, full.id == comic.id else { throw JMError.message(tr("漫画信息不完整，请重试。")) }
         return full
     }
     func manifest(for comic: Comic) async throws -> [PageAsset] {
@@ -418,14 +418,14 @@ actor JMAPI: ComicAPI {
                 return Int(content[valueRange])
             } ?? Int.max
             if scramble == Int.max { /* Some CDN responses omit the parameter; Int.max means no strip. */ }
-            guard let images = chapter["images"] as? [String], !images.isEmpty else { throw JMError.message("章节没有图片。") }
+            guard let images = chapter["images"] as? [String], !images.isEmpty else { throw JMError.message(tr("章节没有图片。")) }
             for filename in images {
                 guard filename == (filename as NSString).lastPathComponent, !filename.contains(".."),
-                      let url = URL(string: "https://\(imageHost)/media/photos/\(id)/\(filename)") else { throw JMError.message("图片路径无效。") }
+                      let url = URL(string: "https://\(imageHost)/media/photos/\(id)/\(filename)") else { throw JMError.message(tr("图片路径无效。")) }
                 pages.append(PageAsset(url: url, chapterID: id, filename: filename, scrambleID: scramble))
             }
         }
-        guard !pages.isEmpty else { throw JMError.message("漫画没有可下载的图片。") }
+        guard !pages.isEmpty else { throw JMError.message(tr("漫画没有可下载的图片。")) }
         return pages
     }
 }

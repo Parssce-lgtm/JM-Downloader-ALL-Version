@@ -125,10 +125,10 @@ enum ComicSearchQuery: Equatable, Sendable {
         switch self {
         case .text(let text): return try await api.search(text, page: page)
         case .tag(let tag):
-            guard !tag.isEmpty else { throw JMError.message("请输入 # 后面的标签。") }
+            guard !tag.isEmpty else { throw JMError.message(tr("请输入 # 后面的标签。")) }
             return try await api.searchTag(tag, page: page).filter { Self.hasTag($0, tag) }
         case .tags(let tags):
-            guard tags.count >= 2, tags.allSatisfy({ !$0.isEmpty }) else { throw JMError.message("请在 + 两侧输入完整标签。") }
+            guard tags.count >= 2, tags.allSatisfy({ !$0.isEmpty }) else { throw JMError.message(tr("请在 + 两侧输入完整标签。")) }
             return try await api.searchTags(tags, page: page).filter { comic in tags.allSatisfy { Self.hasTag(comic, $0) } }
         }
     }
@@ -148,7 +148,7 @@ struct ComicSearchState {
     var page = 0
     var hasMore = false
     var consecutiveEmptyBatches = 0
-    var load = LibraryLoadProgress(stage: "准备搜索")
+    var load = LibraryLoadProgress(stage: tr("准备搜索"))
     var failure: String?
     var failureKind: LibraryFailureKind?
 }

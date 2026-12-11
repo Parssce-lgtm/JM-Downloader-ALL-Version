@@ -50,8 +50,8 @@ final class AppStore: ObservableObject {
         get { searchState().searching }
         set { searches[.general, default: ComicSearchState()].searching = newValue }
     }
-    @Published var favoriteLoad = LibraryLoadProgress(stage: "准备加载")
-    @Published var recommendationLoad = LibraryLoadProgress(stage: "准备加载")
+    @Published var favoriteLoad = LibraryLoadProgress(stage: tr("准备加载"))
+    @Published var recommendationLoad = LibraryLoadProgress(stage: tr("准备加载"))
     private(set) var recommendationStartedAt: Date?
     var searchLoad: LibraryLoadProgress {
         get { searchState().load }
@@ -76,6 +76,7 @@ final class AppStore: ObservableObject {
     let engine = DownloadEngine()
     let background = BackgroundWork()
     @Published var downloadedFiles = Set<String>()
+    @Published private(set) var downloadUsage: [DownloadUsageItem] = []
     @Published var scanningDownloads = false
     @Published var scanNotice = ""
     @Published var coverCacheRevision = 0
@@ -118,7 +119,7 @@ final class AppStore: ObservableObject {
         for key in keys.sorted() where !seen.contains(key) {
             let parts = key.split(separator: ":", maxSplits: 1)
             if parts.count == 2, let platform = ComicPlatform(rawValue: String(parts[0])) {
-                comics.append(Comic(id: String(parts[1]), title: "已隐藏的漫画", platform: platform))
+                comics.append(Comic(id: String(parts[1]), title: tr("已隐藏的漫画"), platform: platform))
             }
         }
         return comics
@@ -150,7 +151,7 @@ final class AppStore: ObservableObject {
         var saved = libraries[account]?.hiddenComics ?? []
         for comic in comics { saved.removeAll { DownloadCatalog.key($0) == DownloadCatalog.key(comic) }; saved.append(comic) }
         libraries[account]?.hiddenComics = saved
-        persist(); log("已隐藏漫画，可在收藏的更多菜单中查看并恢复")
+        persist(); log(tr("已隐藏漫画，可在收藏的更多菜单中查看并恢复"))
     }
     func showFavorite(_ comic: Comic) {
         libraries[account]?.hiddenComicKeys?.remove(DownloadCatalog.key(comic))
@@ -184,7 +185,7 @@ final class AppStore: ObservableObject {
             return
         }
         guard clients[owner] != nil, comic.source == ComicPlatform.ofAccount(owner) else {
-            alert = "请先登录对应的漫画平台。"
+            alert = tr("请先登录对应的漫画平台。")
             return
         }
         enqueue([comic], confirmedExcluded: confirmed, forAccount: owner)
@@ -231,7 +232,7 @@ final class AppStore: ObservableObject {
             if data.preferences.restoreRootDirectoryDefault() { try DiskStore.save(data) }
             preferences = data.preferences; jobs = data.jobs; libraries = data.libraries; savedAccount = data.lastAccount
             preferences.recommendationOrder = .likes
-        } catch { persistenceHealthy = false; alert = "本地记录无法读取，原始文件已保留。请先备份再处理。" }
+        } catch { persistenceHealthy = false; alert = tr("本地记录无法读取，原始文件已保留。请先备份再处理。") }
         accounts = SecureStore.accounts()
         if preferences.remember {
             // Show the saved bookshelf immediately. Restore validated session hosts without a login round trip.
@@ -281,7 +282,7 @@ final class AppStore: ObservableObject {
     func scanDownloadDirectory() {
         let stamp = UUID(); scanID = stamp
         scanningDownloads = true
-        scanNotice = "正在扫描默认目录和所选目录…"
+        scanNotice = tr("正在扫描默认目录和所选目录…")
         let bookmark = preferences.directoryBookmark
         scanTask = Task {
             defer { if stamp == scanID { scanningDownloads = false } }
@@ -289,8 +290,9 @@ final class AppStore: ObservableObject {
                 let found = try await DownloadCatalog.scanAll(bookmark: bookmark)
                 guard stamp == scanID else { return }
                 downloadedFiles = found.keys
-                scanNotice = "已识别 \(found.keys.count) 部已下载漫画" + (found.warning.map { "；" + $0 } ?? "")
-            } catch { if stamp == scanID { scanNotice = "下载目录扫描未完成：" + Self.friendly(error); log(scanNotice) } }
+                downloadUsage = found.items
+                scanNotice = String(format: tr("已识别 %ld 部已下载漫画"), found.keys.count) + (found.warning.map { tr("；") + $0 } ?? "")
+            } catch { if stamp == scanID { scanNotice = tr("下载目录扫描未完成：") + Self.friendly(error); log(scanNotice) } }
         }
     }
     func resumeJob(_ id: UUID, confirmedExcluded: Bool = false) {
@@ -316,7 +318,7 @@ final class AppStore: ObservableObject {
         do {
             try await CoverCache.shared.clear()
             coverCacheRevision += 1; coverCacheBytes = 0
-            log("封面缓存已清理，下载中的图片及已生成 PDF 保留。")
+            log(tr("封面缓存已清理，下载中的图片及已生成 PDF 保留。"))
             return true
         } catch { report(error); return false }
     }
@@ -358,20 +360,20 @@ final class AppStore: ObservableObject {
         if let error = error as? URLError { return NetworkFailure.describe(error) }
         let underlying = error as NSError
         if underlying.domain == NSCocoaErrorDomain {
-            if underlying.code == CocoaError.fileWriteOutOfSpace.rawValue { return "设备剩余空间不足，请释放空间后继续；已下载图片已保留。" }
-            if underlying.code == CocoaError.fileWriteNoPermission.rawValue { return "无法写入文件，请检查目录授权后重试。" }
+            if underlying.code == CocoaError.fileWriteOutOfSpace.rawValue { return tr("设备剩余空间不足，请释放空间后继续；已下载图片已保留。") }
+            if underlying.code == CocoaError.fileWriteNoPermission.rawValue { return tr("无法写入文件，请检查目录授权后重试。") }
         }
-        return "操作未完成，请检查网络、目录授权和剩余存储空间。"
+        return tr("操作未完成，请检查网络、目录授权和剩余存储空间。")
     }
     @discardableResult func persist() -> Bool {
         progressSaveTask?.cancel(); progressSaveTask = nil; progressRevision = UUID()
-        guard persistenceHealthy else { alert = "本地记录无法读取，暂未覆盖原始文件，请先备份后处理。"; return false }
+        guard persistenceHealthy else { alert = tr("本地记录无法读取，暂未覆盖原始文件，请先备份后处理。"); return false }
         do {
             try persistence.save(AppSnapshot(preferences: preferences, libraries: libraries, jobs: jobs,
                                            lastAccount: preferences.remember ? account : ""))
             lastPersistenceError = nil
             return true
-        } catch { alert = "无法保存记录，请检查剩余存储空间。"; return false }
+        } catch { alert = tr("无法保存记录，请检查剩余存储空间。"); return false }
     }
     func log(_ text: String) { logs.insert(LogEntry(text: text), at: 0); if logs.count > 150 { logs.removeLast() } }
     func report(_ error: Error) { let text = Self.friendly(error); log(text); alert = text }
@@ -414,7 +416,7 @@ final class AppStore: ObservableObject {
             return true
         } catch {
             guard progressRevision == revision else { return false }
-            let message = "下载进度暂未保存，请检查剩余存储空间；已下载图片缓存会保留。"
+            let message = tr("下载进度暂未保存，请检查剩余存储空间；已下载图片缓存会保留。")
             // Download callbacks must never repeatedly present a blocking modal.
             if lastPersistenceError != message { lastPersistenceError = message; log(message) }
             return false
@@ -424,7 +426,7 @@ final class AppStore: ObservableObject {
         let target = requestedPlatform ?? platform
         guard target == platform else { return }
         let username = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !username.isEmpty, !password.isEmpty else { alert = "请输入账号和密码。"; return }
+        guard !username.isEmpty, !password.isEmpty else { alert = tr("请输入账号和密码。"); return }
         guard !signingIn else { return }; signingIn = true
         defer { signingIn = false }
         do {
@@ -438,7 +440,7 @@ final class AppStore: ObservableObject {
             refreshing = false; recommending = false; searching = false
             favoriteFailure = nil; recommendationFailure = nil; searchFailure = nil
         favoriteFailureKind = nil; recommendationFailureKind = nil; searchFailureKind = nil
-        favoriteLoad = .init(stage: "准备加载"); recommendationLoad = .init(stage: "准备加载"); searchLoad = .init(stage: "准备搜索")
+        favoriteLoad = .init(stage: tr("准备加载")); recommendationLoad = .init(stage: tr("准备加载")); searchLoad = .init(stage: tr("准备搜索"))
             if let previous = activeAccounts[target], previous != key { sessionPasswords[previous] = nil }
             sessionPasswords[key] = password
             clients[key] = api; activeAccounts[target] = key; account = key
@@ -451,7 +453,7 @@ final class AppStore: ObservableObject {
             }
             else { SecureStore.remove(key); SessionVault.remove(key) }
             accounts = SecureStore.accounts()
-            persist(); log("已登录 \(target.label)：\(username)")
+            persist(); log(String(format: tr("已登录 %@：%@"), target.label, username))
             engine.pump()
             if silently { resumeLibrary() }
             else { refreshFavorites(silently: false); loadRecommendations(silently: true) }
@@ -464,7 +466,7 @@ final class AppStore: ObservableObject {
         refreshing = false; recommending = false; searching = false
         favoriteFailure = nil; recommendationFailure = nil; searchFailure = nil
         favoriteFailureKind = nil; recommendationFailureKind = nil; searchFailureKind = nil
-        favoriteLoad = .init(stage: "准备加载"); recommendationLoad = .init(stage: "准备加载"); searchLoad = .init(stage: "准备搜索")
+        favoriteLoad = .init(stage: tr("准备加载")); recommendationLoad = .init(stage: tr("准备加载")); searchLoad = .init(stage: tr("准备搜索"))
         recommendations = []; searchResults = []
         preferences.selectedPlatform = value
         account = activeAccounts[value] ?? ""
@@ -485,7 +487,7 @@ final class AppStore: ObservableObject {
         refreshing = false; recommending = false; searching = false
         favoriteFailure = nil; recommendationFailure = nil; searchFailure = nil
         favoriteFailureKind = nil; recommendationFailureKind = nil; searchFailureKind = nil
-        favoriteLoad = .init(stage: "准备加载"); recommendationLoad = .init(stage: "准备加载"); searchLoad = .init(stage: "准备搜索")
+        favoriteLoad = .init(stage: tr("准备加载")); recommendationLoad = .init(stage: tr("准备加载")); searchLoad = .init(stage: tr("准备搜索"))
         persist()
     }
     // Keep a useful snapshot across launches, including a successfully empty library.
@@ -501,21 +503,21 @@ final class AppStore: ObservableObject {
         guard freshFavorites else {
             refreshFavorites(silently: true); loadRecommendations(silently: true); return
         }
-        favoriteLoad = .init(stage: "收藏加载完成，共 \(cached.favorites.count) 部", fraction: 1)
+        favoriteLoad = .init(stage: String(format: tr("收藏加载完成，共 %ld 部"), cached.favorites.count), fraction: 1)
         let freshRecommendations = cached.recommendationsLoadedAt.map { now.timeIntervalSince($0) < 6 * 3600 } ?? false
         if freshRecommendations, cached.cachedRecommendationOrder == recommendationSort,
            let comics = cached.cachedRecommendations {
             recommendations = visibleRecommendations(comics)
-            recommendationLoad = .init(stage: "推荐加载完成，共 \(recommendations.count) 部", fraction: 1)
+            recommendationLoad = .init(stage: String(format: tr("推荐加载完成，共 %ld 部"), recommendations.count), fraction: 1)
         } else { loadRecommendations(silently: true) }
     }
 
     func refreshFavorites(silently: Bool = false) {
-        guard !refreshing, let api = clients[account] else { if !connected { alert = "请先在账号设置中登录。" }; return }
+        guard !refreshing, let api = clients[account] else { if !connected { alert = tr("请先在账号设置中登录。") }; return }
         // Invalidate a ranking already using old favorites. Its replacement waits
         // for this refresh, and reads the possibly renewed client afterwards.
         recommendationTask?.cancel(); recommendationID = UUID(); recommending = false
-        refreshing = true; favoriteFailure = nil; favoriteFailureKind = nil; favoriteLoad = .init(stage: "读取收藏分页")
+        refreshing = true; favoriteFailure = nil; favoriteFailureKind = nil; favoriteLoad = .init(stage: tr("读取收藏分页"))
         let owner = account, stamp = generation
         refreshTask = Task {
             defer { if stamp == generation { refreshing = false } }
@@ -533,7 +535,7 @@ final class AppStore: ObservableObject {
                 guard stamp == generation else { return }
                 libraries[owner, default: Library()].favorites = comics
                 libraries[owner]?.favoritesLoadedAt = Date()
-                favoriteLoad = .init(stage: "收藏加载完成，共 \(comics.count) 部", fraction: 1)
+                favoriteLoad = .init(stage: String(format: tr("收藏加载完成，共 %ld 部"), comics.count), fraction: 1)
                 persist()
                 if !recommending { loadRecommendations(silently: true) }
                 if preferences.autoDownload {
@@ -554,7 +556,7 @@ final class AppStore: ObservableObject {
         recommendations = []; loadRecommendations()
     }
     func loadRecommendations(silently: Bool = false) {
-        guard connected else { recommendationFailure = "请先登录。"; recommendationFailureKind = .load; return }
+        guard connected else { recommendationFailure = tr("请先登录。"); recommendationFailureKind = .load; return }
         pendingDislikedComics = []
         recommendations.removeAll { isAutomaticExcluded($0) }
         if !refreshing, favoriteFailure != nil { refreshFavorites(silently: silently); return }
@@ -568,7 +570,7 @@ final class AppStore: ObservableObject {
         let blacklist = tagBlacklist
         recommendationStartedAt = Date()
         recommending = true; recommendationFailure = nil; recommendationFailureKind = nil
-        recommendationLoad = .init(stage: refreshing ? "等待收藏刷新" : "准备推荐")
+        recommendationLoad = .init(stage: refreshing ? tr("等待收藏刷新") : tr("准备推荐"))
         lastRecommendationProgress = .distantPast
         let stamp = generation, owner = account
         let pendingRefresh = refreshTask
@@ -598,10 +600,10 @@ final class AppStore: ObservableObject {
                     }
                 }
                 try Task.checkCancellation()
-                if comics.isEmpty && !seed.isEmpty { throw LibraryLoadFailure(kind: .load, message: "暂未加载出符合收藏标签的推荐漫画。") }
+                if comics.isEmpty && !seed.isEmpty { throw LibraryLoadFailure(kind: .load, message: tr("暂未加载出符合收藏标签的推荐漫画。")) }
                 if stamp == generation && requestID == recommendationID {
                     let visible = visibleRecommendations(comics)
-                    recommendationLoad = .init(stage: "推荐加载完成，共 \(visible.count) 部", fraction: 1)
+                    recommendationLoad = .init(stage: String(format: tr("推荐加载完成，共 %ld 部"), visible.count), fraction: 1)
                     recommendations = visible; libraries[owner]?.cachedRecommendations = comics; libraries[owner]?.cachedRecommendationOrder = order; libraries[owner]?.recommendationsLoadedAt = Date(); persist()
                 }
             } catch is CancellationError { } catch { if stamp == generation && requestID == recommendationID {
@@ -620,10 +622,10 @@ final class AppStore: ObservableObject {
         let requestID = UUID(); searchIDs[scope] = requestID
         var state = previous.query == query ? previous : ComicSearchState()
         state.query = query; state.searching = true; state.startedAt = Date(); state.failure = nil; state.failureKind = nil
-        state.load = .init(stage: "正在搜索")
+        state.load = .init(stage: tr("正在搜索"))
         searches[scope] = state
         guard let api = clients[account] else {
-            searches[scope]?.searching = false; searches[scope]?.failure = "请先登录。"; searches[scope]?.failureKind = .load
+            searches[scope]?.searching = false; searches[scope]?.failure = tr("请先登录。"); searches[scope]?.failureKind = .load
             return
         }
         let stamp = generation, owner = account
@@ -641,7 +643,7 @@ final class AppStore: ObservableObject {
                     var restored = ComicSearchState()
                     restored.query = query; restored.results = cached.comics; restored.page = cached.page
                     restored.hasMore = cached.hasMore; restored.consecutiveEmptyBatches = cached.emptyBatches
-                    restored.load = .init(stage: "搜索完成，共 \(cached.comics.count) 部", fraction: 1)
+                    restored.load = .init(stage: String(format: tr("搜索完成，共 %ld 部"), cached.comics.count), fraction: 1)
                     searches[scope] = restored
                     return
                 }
@@ -659,7 +661,7 @@ final class AppStore: ObservableObject {
                 current.page = page
                 current.hasMore = batch.hasMore
                 current.consecutiveEmptyBatches = unique.isEmpty ? (page == 1 ? 1 : current.consecutiveEmptyBatches + 1) : 0
-                current.load = .init(stage: "搜索完成，共 \(current.results.count) 部", fraction: 1)
+                current.load = .init(stage: String(format: tr("搜索完成，共 %ld 部"), current.results.count), fraction: 1)
                 searches[scope] = current
                 if scope == .recommendations {
                     let record = ComicSearchCache.Record(label: value.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -695,8 +697,8 @@ final class AppStore: ObservableObject {
     }
     func enqueue(_ comics: [Comic], automatic: Bool = false, userInitiated: Bool = true, confirmedExcluded: Bool = false, forAccount owner: String? = nil) {
         let owner = owner ?? account
-        guard clients[owner] != nil else { alert = "请先登录。"; return }
-        guard !scanningDownloads else { if !automatic { log("正在扫描下载目录，请稍后再开始下载。") }; return }
+        guard clients[owner] != nil else { alert = tr("请先登录。"); return }
+        guard !scanningDownloads else { if !automatic { log(tr("正在扫描下载目录，请稍后再开始下载。")) }; return }
         var added = 0
         for comic in comics where comic.source == ComicPlatform.ofAccount(owner) {
             if isDownloaded(comic) { continue }
@@ -711,7 +713,7 @@ final class AppStore: ObservableObject {
             }
             jobs.append(DownloadJob(owner: owner, comic: comic, exclusionApproved: excluded ? true : nil)); added += 1
         }
-        persist(); if added > 0 { log("已加入 \(added) 个下载任务") }
+        persist(); if added > 0 { log(String(format: tr("已加入 %ld 个下载任务"), added)) }
         if userInitiated { background.beginUserWork() }
         engine.pump()
     }
@@ -734,7 +736,7 @@ final class AppStore: ObservableObject {
             if job.state.isRunning { engine.pause(job.id, pumpAfter: false) }
         }
         if !disliked { recommendations.removeAll { keys.contains(DownloadCatalog.key($0)) } }
-        persist(); engine.pump(); log("已拉入黑名单")
+        persist(); engine.pump(); log(tr("已拉入黑名单"))
     }
     func restoreAutomatic(_ comic: Comic) {
         libraries[account]?.excluded.removeAll { DownloadCatalog.key($0) == DownloadCatalog.key(comic) }
@@ -762,7 +764,7 @@ final class AppStore: ObservableObject {
             } catch { failures += 1; report(error) }
         }
         engine.pump()
-        log(failures == 0 ? "已删除任务及下载缓存，已保存的 PDF 保留" : "任务已删除，部分下载缓存清理失败，请重试")
+        log(failures == 0 ? tr("已删除任务及下载缓存，已保存的 PDF 保留") : tr("任务已删除，部分下载缓存清理失败，请重试"))
     }
     @discardableResult func savePreferences(_ candidate: Preferences) -> Bool {
         do {
@@ -775,13 +777,13 @@ final class AppStore: ObservableObject {
             let networkChanged = preferences.effectiveJMDomains != value.effectiveJMDomains
                 || preferences.effectiveImageDomain != value.effectiveImageDomain || preferences.effectivePicaDomain != value.effectivePicaDomain
                 || preferences.proxyHost != value.proxyHost || preferences.proxyPort != value.proxyPort
-            guard persistenceHealthy else { throw JMError.message("本地记录无法读取，设置尚未保存。请先备份原始记录。") }
+            guard persistenceHealthy else { throw JMError.message(tr("本地记录无法读取，设置尚未保存。请先备份原始记录。")) }
             // Commit to disk before reporting success or modifying the live settings.
             do {
                 progressSaveTask?.cancel(); progressSaveTask = nil; progressRevision = UUID()
                 try persistence.save(AppSnapshot(preferences: value, libraries: libraries, jobs: jobs,
                                                lastAccount: value.remember ? account : ""))
-            } catch { throw JMError.message("设置未保存：无法写入设备存储，请检查剩余空间后重试。") }
+            } catch { throw JMError.message(tr("设置未保存：无法写入设备存储，请检查剩余空间后重试。")) }
             let directoryChanged = preferences.directoryBookmark != value.directoryBookmark
             preferences = value
             if directoryChanged { scanDownloadDirectory() }
@@ -790,7 +792,7 @@ final class AppStore: ObservableObject {
                 for name in SecureStore.accounts() { SecureStore.remove(name); SessionVault.remove(name) }; accounts = []
             }
             alert = nil
-            if networkChanged { log("线路设置已保存；请重新登录。后台图片代理将在下次启动时更新。") }
+            if networkChanged { log(tr("线路设置已保存；请重新登录。后台图片代理将在下次启动时更新。")) }
             return true
         } catch { report(error); return false }
     }

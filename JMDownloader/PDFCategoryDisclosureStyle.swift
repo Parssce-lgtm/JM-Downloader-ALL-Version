@@ -20,7 +20,7 @@ struct PDFCategoryDisclosureStyle: DisclosureGroupStyle {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityValue(configuration.isExpanded ? "已展开" : "已收起")
+            .accessibilityValue(configuration.isExpanded ? tr("已展开") : tr("已收起"))
             .accessibilityIdentifier("pdfCategory-" + identifier)
             .zIndex(1)
 

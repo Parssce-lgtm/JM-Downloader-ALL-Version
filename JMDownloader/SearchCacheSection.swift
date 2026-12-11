@@ -7,8 +7,8 @@ struct SearchCacheSection: View {
     @State private var failure: String?
 
     var body: some View {
-        Section("漫画搜索缓存") {
-            if entries.isEmpty { Text("暂无缓存").foregroundStyle(.secondary) }
+        Section(tr("漫画搜索缓存")) {
+            if entries.isEmpty { Text(tr("暂无缓存")).foregroundStyle(.secondary) }
             ForEach(entries) { entry in
                 Button { selected = entry } label: {
                     HStack {
@@ -23,9 +23,9 @@ struct SearchCacheSection: View {
             }
         }
         .task { entries = await ComicSearchCache.shared.entries() }
-        .confirmationDialog("删除此缓存？", isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } }), titleVisibility: .visible) {
+        .confirmationDialog(tr("删除此缓存？"), isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } }), titleVisibility: .visible) {
             if let selected {
-                Button("删除", role: .destructive) {
+                Button(tr("删除"), role: .destructive) {
                     deleting = true
                     Task {
                         do { try await ComicSearchCache.shared.remove(selected.id) }
@@ -35,10 +35,10 @@ struct SearchCacheSection: View {
                     }
                 }
             }
-            Button("取消", role: .cancel) { selected = nil }
+            Button(tr("取消"), role: .cancel) { selected = nil }
         }
-        .alert("清理失败", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-            Button("好", role: .cancel) { failure = nil }
-        } message: { Text(failure ?? "") }
+        .alert(tr("清理失败"), isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button(tr("好"), role: .cancel) { failure = nil }
+        } message: { Text(tr(failure ?? "")) }
     }
 }

@@ -40,7 +40,7 @@ actor PicaAPI: ComicAPI {
     }
     nonisolated static func comicID(_ value: String) throws -> String {
         guard value.range(of: "^[a-fA-F0-9]{24}$", options: .regularExpression) != nil else {
-            throw JMError.message("PicACG 返回了无效漫画 ID。")
+            throw JMError.message(tr("PicACG 返回了无效漫画 ID。"))
         }
         return value
     }
@@ -49,18 +49,18 @@ actor PicaAPI: ComicAPI {
               !path.isEmpty, !path.split(separator: "/").contains(".."),
               let base = URLComponents(string: server), base.scheme == "https", base.host != nil,
               base.user == nil, base.password == nil, base.query == nil, base.fragment == nil else {
-            throw JMError.message("PicACG 图片地址无效。")
+            throw JMError.message(tr("PicACG 图片地址无效。"))
         }
         let root = server.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard let url = URL(string: root + (root.hasSuffix("/static") ? "/" : "/static/") + path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))) else {
-            throw JMError.message("PicACG 图片路径无效。")
+            throw JMError.message(tr("PicACG 图片路径无效。"))
         }
         return MediaRequest.picaURLs(url)[0]
     }
     private func request(_ route: String, method: String = "GET", body: [String: Any]? = nil) async throws -> [String: Any] {
         let originalToken = token
         let issuingHost = tokenHost
-        var lastError: Error = JMError.message("无法连接 PicACG API。")
+        var lastError: Error = JMError.message(tr("无法连接 PicACG API。"))
         for host in routes.ordered(hosts) {
             try Task.checkCancellation()
             do {
@@ -90,7 +90,7 @@ actor PicaAPI: ComicAPI {
 
     private func request(_ route: String, method: String, body: [String: Any]?, host: String,
                          authorization: String) async throws -> [String: Any] {
-        guard let url = URL(string: "https://\(host)/\(route)") else { throw JMError.message("PicACG API 地址无效。") }
+        guard let url = URL(string: "https://\(host)/\(route)") else { throw JMError.message(tr("PicACG API 地址无效。")) }
         let time = String(Int(Date().timeIntervalSince1970))
         let nonce = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         var request = URLRequest(url: url)
@@ -107,33 +107,33 @@ actor PicaAPI: ComicAPI {
         if let body { request.httpBody = try JSONSerialization.data(withJSONObject: body) }
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
-        guard let http = response as? HTTPURLResponse else { throw JMError.message("PicACG 响应无效。") }
+        guard let http = response as? HTTPURLResponse else { throw JMError.message(tr("PicACG 响应无效。")) }
         guard http.statusCode == 200 else {
             if http.statusCode == 401 { throw JMError.authenticationExpired }
             let problem = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             if http.statusCode == 429 || String(describing: problem?["error"] ?? "") == "1023"
                 || (problem?["message"] as? String ?? "").localizedCaseInsensitiveContains("too many requests") {
-                throw RouteResponseError(error: .message("PicACG 暂时限制了线路的请求，请稍后再试。"))
+                throw RouteResponseError(error: .message(tr("PicACG 暂时限制了线路的请求，请稍后再试。")))
             }
             if RouteHealth.retryableHTTP(http.statusCode) {
-                throw RouteResponseError(error: .message("PicACG 连接失败（HTTP \(http.statusCode)），请稍后重试或检查网络。"))
+                throw RouteResponseError(error: .message(String(format: tr("PicACG 连接失败（HTTP %ld），请稍后重试或检查网络。"), http.statusCode)))
             }
             throw JMError.message([400, 401, 422].contains(http.statusCode)
-                ? "PicACG 登录或会话被拒绝，请核对账号密码并重新登录。"
-                : "PicACG 连接失败（HTTP \(http.statusCode)），请稍后重试或检查网络。")
+                ? tr("PicACG 登录或会话被拒绝，请核对账号密码并重新登录。")
+                : String(format: tr("PicACG 连接失败（HTTP %ld），请稍后重试或检查网络。"), http.statusCode))
         }
         guard let envelope = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            throw RouteResponseError(error: .message("PicACG 接口未返回有效 JSON。"))
+            throw RouteResponseError(error: .message(tr("PicACG 接口未返回有效 JSON。")))
         }
         if envelope["code"] as? Int == 401 { throw JMError.authenticationExpired }
         guard envelope["code"] as? Int == 200, let result = envelope["data"] as? [String: Any] else {
-            throw JMError.message("PicACG 接口数据无效。")
+            throw JMError.message(tr("PicACG 接口数据无效。"))
         }
         return result
     }
     func login(username: String, password: String) async throws {
         let data = try await request("auth/sign-in", method: "POST", body: ["email": username, "password": password])
-        guard let value = data["token"] as? String, !value.isEmpty else { throw JMError.message("PicACG 登录失败。") }
+        guard let value = data["token"] as? String, !value.isEmpty else { throw JMError.message(tr("PicACG 登录失败。")) }
         token = value
         tokenHost = routes.preferred
     }
@@ -142,11 +142,11 @@ actor PicaAPI: ComicAPI {
         repeat {
             let data = try await request(route.replacingOccurrences(of: "{page}", with: "\(page)"))
             guard let collection = data[key] as? [String: Any], let docs = collection["docs"] as? [[String: Any]],
-                  let pages = collection["pages"] as? Int, (0...10000).contains(pages) else { throw JMError.message("PicACG 分页数据不完整。") }
+                  let pages = collection["pages"] as? Int, (0...10000).contains(pages) else { throw JMError.message(tr("PicACG 分页数据不完整。")) }
             total = max(1, pages)
             let signature = docs.map { String(describing: $0["_id"] ?? $0["id"] ?? $0["order"] ?? "") }.joined(separator: ",")
             guard (docs.isEmpty && total == 1 && page == 1) || (!docs.isEmpty && seen.insert(signature).inserted) else {
-                throw JMError.message("PicACG 分页重复或缺失，请重试。")
+                throw JMError.message(tr("PicACG 分页重复或缺失，请重试。"))
             }
             rows += docs; page += 1
         } while page <= total
@@ -161,21 +161,21 @@ actor PicaAPI: ComicAPI {
     private func favoritePage(_ page: Int) async throws -> (comics: [Comic], pages: Int) {
         let data = try await request("users/favourite?s=dd&page=\(page)")
         guard let collection = data["comics"] as? [String: Any], let docs = collection["docs"] as? [[String: Any]],
-              let pages = collection["pages"] as? Int, (0...10000).contains(pages) else { throw JMError.message("PicACG 分页数据不完整。") }
+              let pages = collection["pages"] as? Int, (0...10000).contains(pages) else { throw JMError.message(tr("PicACG 分页数据不完整。")) }
         return (try docs.map { try comic($0) }, max(1, pages))
     }
     func favorites() async throws -> [Comic] { try await favorites(progress: { _ in }) }
     func favorites(progress: @escaping LibraryProgressHandler) async throws -> [Comic] {
         let first = try await favoritePage(1)
-        await progress(.step("读取收藏分页", 1, first.pages))
+        await progress(.step(tr("读取收藏分页"), 1, first.pages))
         let remaining = first.pages > 1 ? Array(2...first.pages) : []
         let rest = try await ConcurrentLoad.map(remaining, onValue: { _, _, count in
-            await progress(.step("读取收藏分页", count + 1, first.pages))
+            await progress(.step(tr("读取收藏分页"), count + 1, first.pages))
         }) { try await self.favoritePage($0).comics }
         var seen = Set<String>()
         for page in [first.comics] + rest {
             let signature = page.map(\.id).joined(separator: ",")
-            guard (page.isEmpty && first.pages == 1) || (!page.isEmpty && seen.insert(signature).inserted) else { throw JMError.message("PicACG 分页重复或缺失，请重试。") }
+            guard (page.isEmpty && first.pages == 1) || (!page.isEmpty && seen.insert(signature).inserted) else { throw JMError.message(tr("PicACG 分页重复或缺失，请重试。")) }
         }
         return [first.comics] .flatMap { $0 } + rest.flatMap { $0 }
     }
@@ -192,7 +192,7 @@ actor PicaAPI: ComicAPI {
     func authors(for comic: Comic) async throws -> [String] {
         let data = try await request("comics/\(try Self.comicID(comic.id))")
         guard let row = data["comic"] as? [String: Any] else {
-            throw JMError.message("PicACG 漫画详情数据不完整。")
+            throw JMError.message(tr("PicACG 漫画详情数据不完整。"))
         }
         return (row["author"] as? String).map { [$0] } ?? []
     }
@@ -200,7 +200,7 @@ actor PicaAPI: ComicAPI {
     func works(by author: String, page: Int) async throws -> ComicSearchBatch {
         let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         guard let name = author.addingPercentEncoding(withAllowedCharacters: unreserved) else {
-            throw JMError.message("作者名称无效。")
+            throw JMError.message(tr("作者名称无效。"))
         }
         let data = try await request("comics?a=\(name)&s=dd&page=\(page)")
         let result = try searchPage(data, query: author, page: page)
@@ -218,12 +218,12 @@ actor PicaAPI: ComicAPI {
             tagMode = false
             indexes = [page]
         case .tag(let tag):
-            guard !tag.isEmpty else { throw JMError.message("请输入 # 后面的标签。") }
+            guard !tag.isEmpty else { throw JMError.message(tr("请输入 # 后面的标签。")) }
             terms = ComicSearchQuery.variants(tag)
             tagMode = true
             indexes = [page]
         case .tags(let tags):
-            guard tags.count >= 2, tags.allSatisfy({ !$0.isEmpty }) else { throw JMError.message("请输入完整标签。") }
+            guard tags.count >= 2, tags.allSatisfy({ !$0.isEmpty }) else { throw JMError.message(tr("请输入完整标签。")) }
             let samples = try await ConcurrentLoad.map(tags, limit: 2) { tag in
                 try await ConcurrentLoad.map(ComicSearchQuery.variants(tag), limit: 2) { term in
                     try await self.sortedSearchPage(term, page: 1, sort: .latest)
@@ -305,7 +305,7 @@ actor PicaAPI: ComicAPI {
     }
     private func searchPage(_ data: [String: Any], query: String, page: Int) throws -> SearchPage {
         guard let collection = data["comics"] as? [String: Any], let docs = collection["docs"] as? [[String: Any]] else {
-            throw JMError.message("PicACG 搜索数据无效。")
+            throw JMError.message(tr("PicACG 搜索数据无效。"))
         }
         let pageCount = collection["pages"] as? Int
         let total = collection["total"] as? Int
@@ -342,9 +342,9 @@ actor PicaAPI: ComicAPI {
     }
     func downloadMetadata(for item: Comic) async throws -> Comic {
         let data = try await request("comics/\(try Self.comicID(item.id))")
-        guard let row = data["comic"] as? [String: Any] else { throw JMError.message("漫画信息不完整，请重试。") }
+        guard let row = data["comic"] as? [String: Any] else { throw JMError.message(tr("漫画信息不完整，请重试。")) }
         let full = try comic(row)
-        guard full.id == item.id else { throw JMError.message("漫画信息不匹配，请重试。") }
+        guard full.id == item.id else { throw JMError.message(tr("漫画信息不匹配，请重试。")) }
         return full
     }
     func manifest(for comic: Comic) async throws -> [PageAsset] {
@@ -353,15 +353,15 @@ actor PicaAPI: ComicAPI {
             .sorted { ($0["order"] as? Int ?? 0) < ($1["order"] as? Int ?? 0) }
         var result: [PageAsset] = []
         for chapter in chapters {
-            guard let order = chapter["order"] as? Int, order >= 0 else { throw JMError.message("PicACG 章节数据无效。") }
+            guard let order = chapter["order"] as? Int, order >= 0 else { throw JMError.message(tr("PicACG 章节数据无效。")) }
             let pages = try await paginated("comics/\(id)/order/\(order)/pages?page={page}", key: "pages")
-            guard !pages.isEmpty else { throw JMError.message("PicACG 章节没有图片。") }
+            guard !pages.isEmpty else { throw JMError.message(tr("PicACG 章节没有图片。")) }
             for (index, page) in pages.enumerated() {
-                guard let media = page["media"] as? [String: Any] else { throw JMError.message("PicACG 图片数据缺失。") }
+                guard let media = page["media"] as? [String: Any] else { throw JMError.message(tr("PicACG 图片数据缺失。")) }
                 result.append(PageAsset(url: try Self.mediaURL(media), chapterID: "0", filename: "\(order)-\(index).jpg", scrambleID: Int.max))
             }
         }
-        guard !result.isEmpty else { throw JMError.message("PicACG 漫画没有可下载章节。") }
+        guard !result.isEmpty else { throw JMError.message(tr("PicACG 漫画没有可下载章节。")) }
         return result
     }
 }

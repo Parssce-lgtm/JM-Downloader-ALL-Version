@@ -2,7 +2,7 @@ import Foundation
 
 struct ImageHTTPError: Error, LocalizedError {
     let status: Int
-    var errorDescription: String? { "图片服务器返回 HTTP \(status)，可用图片线路已尝试，进度已保留。" }
+    var errorDescription: String? { String(format: tr("图片服务器返回 HTTP %ld，可用图片线路已尝试，进度已保留。"), status) }
 }
 
 // PicACG now returns legacy storage routes and transformed-image routes.

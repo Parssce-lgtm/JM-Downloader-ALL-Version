@@ -4,48 +4,50 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @ObservedObject var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     var body: some View {
+        let _ = locale
         NavigationStack {
             List {
                 Section {
                     Label {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(store.connected ? "当前为\(store.platform.label)登录" : "当前未登录").font(.headline)
-                            Text(store.connected ? "\(store.platform.label) · \(store.displayAccount)" : "尚未登录").font(.caption).foregroundStyle(.secondary)
+                            Text(store.connected ? String(format: tr("当前为%@登录"), store.platform.label) : tr("当前未登录")).font(.headline)
+                            Text(store.connected ? "\(store.platform.label) · \(store.displayAccount)" : tr("尚未登录")).font(.caption).foregroundStyle(.secondary)
                         }
                     } icon: { Image(systemName: "person.crop.circle").font(.largeTitle).foregroundStyle(.primary) }
                         .padding(.vertical, 8)
                 }
                 Section {
-                    NavigationLink { AccountSettingsView(store: store, onSaved: { dismiss() }) } label: { SettingsLinkLabel(title: "账号设置", symbol: "person.crop.circle") }
+                    NavigationLink { AccountSettingsView(store: store, onSaved: { dismiss() }) } label: { SettingsLinkLabel(title: tr("账号设置"), symbol: "person.crop.circle") }
                         .accessibilityIdentifier("accountSettings")
-                    NavigationLink { TagBlacklistView(store: store) } label: { SettingsLinkLabel(title: "黑名单", symbol: "nosign") }.accessibilityIdentifier("tagBlacklist")
+                    NavigationLink { TagBlacklistView(store: store) } label: { SettingsLinkLabel(title: tr("黑名单"), symbol: "nosign") }.accessibilityIdentifier("tagBlacklist")
                 }
                 Section {
-                    NavigationLink { ThemeSettingsView(store: store) } label: { SettingsLinkLabel(title: "主题设置", symbol: "paintpalette") }.accessibilityIdentifier("themeSettings")
-                    NavigationLink { CacheSettingsView(store: store) } label: { SettingsLinkLabel(title: "缓存与下载目录", symbol: "internaldrive") }.accessibilityIdentifier("cacheSettings")
+                    NavigationLink { ThemeSettingsView(store: store) } label: { SettingsLinkLabel(title: tr("个性化"), symbol: "paintpalette") }.accessibilityIdentifier("themeSettings")
+                    NavigationLink { CacheSettingsView(store: store) } label: { SettingsLinkLabel(title: tr("缓存与下载目录"), symbol: "internaldrive") }.accessibilityIdentifier("cacheSettings")
                 }
                 Section {
-                    NavigationLink { DeveloperSettingsView(store: store) } label: { SettingsLinkLabel(title: "开发者功能", symbol: "hammer") }
+                    NavigationLink { DeveloperSettingsView(store: store) } label: { SettingsLinkLabel(title: tr("开发者功能"), symbol: "hammer") }
                         .accessibilityIdentifier("developerSettings")
                 }
-                Section("关于") {
-                    LabeledContent("版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1.7.3"))")
-                    LabeledContent("系统", value: AppAppearance.systemDescription)
-                    NavigationLink("第三方许可") {
+                Section(tr("关于")) {
+                    LabeledContent(tr("版本"), value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.0") (Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1.8.0"))")
+                    LabeledContent(tr("系统"), value: AppAppearance.systemDescription)
+                    NavigationLink(tr("第三方许可")) {
                         ScrollView {
                             Text(Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "jmcomic 2.7.7 · MIT License · Copyright (c) 2023 hect0x7")
                                 .font(.footnote).textSelection(.enabled).padding()
-                        }.navigationTitle("第三方许可").navigationBarTitleDisplayMode(.inline)
+                        }.navigationTitle(tr("第三方许可")).navigationBarTitleDisplayMode(.inline)
                     }
-                    Text("下载期间，灵动岛显示整批任务的总进度。图片通过系统后台传输，PDF 转换会在系统允许的后台时间内继续。")
+                    Text(tr("下载期间，灵动岛显示整批任务的总进度。图片通过系统后台传输，PDF 转换会在系统允许的后台时间内继续。"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-            }.navigationTitle("设置").toolbarColorScheme(store.preferences.colorScheme, for: .navigationBar).toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            }.navigationTitle(tr("设置")).toolbarColorScheme(store.preferences.colorScheme, for: .navigationBar).toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成")) { dismiss() } } }
         }.tint(.primary).preferredColorScheme(store.preferences.colorScheme)
-            .alert("提示", isPresented: Binding(get: { store.alert != nil }, set: { if !$0 { store.alert = nil } })) {
-                Button("好") { store.alert = nil }
-            } message: { Text(store.alert ?? "") }
+            .alert(tr("提示"), isPresented: Binding(get: { store.alert != nil }, set: { if !$0 { store.alert = nil } })) {
+                Button(tr("好")) { store.alert = nil }
+            } message: { Text(tr(store.alert ?? "")) }
             .scrollDismissesKeyboard(.interactively)
     }
 }
@@ -74,44 +76,45 @@ struct CacheSettingsView: View {
     @State private var onlineNotice = ""
     var body: some View {
         Form {
-            Section("封面缓存") {
-                LabeledContent("占用空间", value: ByteCountFormatter.string(fromByteCount: store.coverCacheBytes, countStyle: .file))
-                Button(clearing ? "正在清理…" : "清理封面缓存") {
+            Section(tr("封面缓存")) {
+                LabeledContent(tr("占用空间"), value: ByteCountFormatter.string(fromByteCount: store.coverCacheBytes, countStyle: .file))
+                Button(clearing ? tr("正在清理…") : tr("清理封面缓存")) {
                     clearing = true
                     Task {
                         let success = await store.clearCoverCache()
                         await store.updateCacheSize()
-                        notice = success ? "已完成清理！" : "未能清理封面缓存"
+                        notice = success ? tr("已完成清理！") : tr("未能清理封面缓存")
                         clearing = false
                     }
                 }.disabled(clearing).accessibilityIdentifier("clearCoverCache")
                 if !notice.isEmpty { Text(notice).font(.caption).accessibilityIdentifier("cacheNotice") }
-                Button(clearingOnline ? "正在清理…" : "清理在线预览漫画缓存") {
+                Button(clearingOnline ? tr("正在清理…") : tr("清理在线预览漫画缓存")) {
                     clearingOnline = true
                     Task {
                         do {
                             try await OnlinePageLoader.shared.clearCache()
-                            onlineNotice = "已完成清理！"
+                            onlineNotice = tr("已完成清理！")
                         } catch {
-                            onlineNotice = "未能清理在线预览缓存"
+                            onlineNotice = tr("未能清理在线预览缓存")
                         }
                         clearingOnline = false
                     }
                 }.disabled(clearingOnline).accessibilityIdentifier("clearOnlinePreviewCache")
                 if !onlineNotice.isEmpty { Text(onlineNotice).font(.caption) }
-                Text("封面缓存用于书架。在线预览会缓存已读页面，重新打开时可直接读取。")
+                Text(tr("封面缓存用于书架。在线预览会缓存已读页面，重新打开时可直接读取。"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            Section("下载目录扫描") {
-                Text(store.preferences.directoryName)
-                if !store.scanNotice.isEmpty { Text(store.scanNotice).font(.caption).accessibilityIdentifier("scanNotice") }
-                Button(store.scanningDownloads ? "正在扫描…" : "重新扫描已有 PDF") { store.scanDownloadDirectory() }
+            Section(tr("下载目录扫描")) {
+                Text(store.preferences.directoryBookmark == nil ? tr(store.preferences.directoryName) : store.preferences.directoryName)
+                if !store.scanNotice.isEmpty { Text(tr(store.scanNotice)).font(.caption).accessibilityIdentifier("scanNotice") }
+                Button(store.scanningDownloads ? tr("正在扫描…") : tr("重新扫描已有 PDF")) { store.scanDownloadDirectory() }
                     .disabled(store.scanningDownloads)
-                Text("返回应用时自动扫描默认目录及所选目录（含子文件夹）。识别本应用漫画编号及文件 App 的重名副本。")
+                Text(tr("返回应用时自动扫描默认目录及所选目录（含子文件夹）。识别本应用漫画编号及文件 App 的重名副本。"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
+            DownloadUsageSection(store: store)
             SearchCacheSection()
-        }.navigationTitle("缓存与下载目录").navigationBarTitleDisplayMode(.inline).task { await store.updateCacheSize() }
+        }.navigationTitle(tr("缓存与下载目录")).navigationBarTitleDisplayMode(.inline).task { await store.updateCacheSize() }
             .onAppear { notice = ""; onlineNotice = "" }
     }
 }
@@ -139,50 +142,50 @@ struct AccountSettingsView: View {
     }
     var body: some View {
         Form {
-            Section("切换平台") {
-                Picker("漫画平台", selection: Binding(get: { store.platform }, set: { value in
+            Section(tr("切换平台")) {
+                Picker(tr("漫画平台"), selection: Binding(get: { store.platform }, set: { value in
                     password = ""; username = ""; store.switchPlatform(value)
                 })) {
                     ForEach(ComicPlatform.allCases, id: \.self) { Text($0.label).tag($0) }
                 }.pickerStyle(.segmented).disabled(store.signingIn).accessibilityIdentifier("platformPicker")
-                Text("分别登录 JMComic 和 PicACG，切换平台即可切换收藏与账号。已开始的下载继续在后台进行。")
+                Text(tr("分别登录 JMComic 和 PicACG，切换平台即可切换收藏与账号。已开始的下载继续在后台进行。"))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("\(store.platform.label) 账号") {
-                if store.connected { Label("当前账号：\(store.displayAccount)", systemImage: "checkmark.seal.fill").foregroundStyle(.primary) }
-                TextField("账号", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField("密码", text: $password).textContentType(.password)
-                Toggle("记住账号", isOn: $draft.remember).settingsSwitchTint()
+            Section(String(format: tr("%@ 账号"), store.platform.label)) {
+                if store.connected { Label(String(format: tr("当前账号：%@"), store.displayAccount), systemImage: "checkmark.seal.fill").foregroundStyle(.primary) }
+                TextField(tr("账号"), text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField(tr("密码"), text: $password).textContentType(.password)
+                Toggle(tr("记住账号"), isOn: $draft.remember).settingsSwitchTint()
                 Button {
                     guard saveDraft() else { return }
                     let target = store.platform, name = username, secret = password
                     Task { await store.login(username: name, password: secret, platform: target); password = "" }
-                } label: { HStack { Text(store.signingIn ? "正在登录…" : "登录 \(store.platform.label)"); Spacer(); if store.signingIn { ProgressView().tint(.primary) } } }
+                } label: { HStack { Text(store.signingIn ? tr("正在登录…") : String(format: tr("登录 %@"), store.platform.label)); Spacer(); if store.signingIn { ProgressView().tint(.primary) } } }
                     .disabled(store.signingIn || username.isEmpty || password.isEmpty)
                 if store.connected {
                     Button(role: .destructive) { store.logout() } label: {
-                        Text("退出当前账号").foregroundStyle(.primary)
+                        Text(tr("退出当前账号")).foregroundStyle(.primary)
                     }.disabled(store.signingIn)
                 }
             }
             Section {
                 if store.platform == .jmcomic {
-                TextField("JM API（留空使用默认线路）", text: $draft.domains, axis: .vertical).lineLimit(2...4)
+                TextField(tr("JM API（留空使用默认线路）"), text: $draft.domains, axis: .vertical).lineLimit(2...4)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                TextField("图片域名（多个用逗号分隔）", text: $draft.imageDomain, axis: .vertical).lineLimit(2...4).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                TextField(tr("图片域名（多个用逗号分隔）"), text: $draft.imageDomain, axis: .vertical).lineLimit(2...4).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                 } else {
-                    TextField("PicACG API（留空使用默认线路）", text: Binding(get: { draft.picaDomain ?? Preferences.defaultPicaDomain }, set: { draft.picaDomain = $0 }), axis: .vertical).lineLimit(2...4)
+                    TextField(tr("PicACG API（留空使用默认线路）"), text: Binding(get: { draft.picaDomain ?? Preferences.defaultPicaDomain }, set: { draft.picaDomain = $0 }), axis: .vertical).lineLimit(2...4)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                 }
-                TextField("HTTP 代理主机（留空使用系统网络）", text: $draft.proxyHost).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                HStack { Text("代理端口"); Spacer(); TextField("端口", value: $draft.proxyPort, format: .number.grouping(.never)).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
-                Button("保存线路设置") {
+                TextField(tr("HTTP 代理主机（留空使用系统网络）"), text: $draft.proxyHost).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                HStack { Text(tr("代理端口")); Spacer(); TextField(tr("端口"), value: $draft.proxyPort, format: .number.grouping(.never)).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
+                Button(tr("保存线路设置")) {
                     guard saveDraft() else { return }
                     lineNotice = "线路设置已保存"
                     store.log("线路设置已保存 · " + (draft.proxyHost.isEmpty ? "使用系统网络" : "使用自定义代理"))
                 }.accessibilityIdentifier("saveNetwork")
-                if let lineNotice { Label(lineNotice, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.primary).accessibilityIdentifier("networkNotice") }
-                Button("恢复默认线路") {
+                if let lineNotice { Label(tr(lineNotice), systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.primary).accessibilityIdentifier("networkNotice") }
+                Button(tr("恢复默认线路")) {
                     if store.platform == .jmcomic { draft.domains = Preferences.defaultJMDomains; draft.imageDomain = Preferences.defaultImageDomain }
                     else { draft.picaDomain = Preferences.defaultPicaDomain }
                     draft.proxyHost = ""; draft.proxyPort = 7890
@@ -202,34 +205,34 @@ struct AccountSettingsView: View {
                         } catch is CancellationError { } catch { errorFeedback += 1; store.report(error) }
                     }
                 } label: {
-                    HStack { Text(checkingConnection ? "正在检测…" : "检测 API 连接"); Spacer(); if checkingConnection { ProgressView().tint(.primary) } }
+                    HStack { Text(checkingConnection ? tr("正在检测…") : tr("检测 API 连接")); Spacer(); if checkingConnection { ProgressView().tint(.primary) } }
                 }.disabled(checkingConnection).accessibilityIdentifier("checkNetwork")
-                Text("当前 API：" + (store.platform == .jmcomic ? draft.effectiveJMDomains : draft.effectivePicaDomain))
+                Text(tr("当前 API：") + (store.platform == .jmcomic ? draft.effectiveJMDomains : draft.effectivePicaDomain))
                     .font(.caption).foregroundStyle(Color.secondary).textSelection(.enabled)
-            } header: { Text("API 与代理") } footer: {
-                Text("API 留空自动使用内置默认地址。代理可选，留空使用系统网络／VPN。支持无需认证的 HTTP CONNECT；修改线路后重新登录，后台代理下次启动生效。")
+            } header: { Text(tr("API 与代理")) } footer: {
+                Text(tr("API 留空自动使用内置默认地址。代理可选，留空使用系统网络／VPN。支持无需认证的 HTTP CONNECT；修改线路后重新登录，后台代理下次启动生效。"))
             }
-            Section("下载与收藏") {
-                Stepper("图片并发：\(draft.concurrency)", value: $draft.concurrency, in: 1...12)
+            Section(tr("下载与收藏")) {
+                Stepper(String(format: tr("图片并发：%ld"), draft.concurrency), value: $draft.concurrency, in: 1...12)
                 Button { store.refreshFavorites() } label: {
-                    HStack { Label("刷新收藏", systemImage: "arrow.clockwise"); Spacer(); if store.refreshing { ProgressView().tint(.primary) } }
+                    HStack { Label(tr("刷新收藏"), systemImage: "arrow.clockwise"); Spacer(); if store.refreshing { ProgressView().tint(.primary) } }
                 }.disabled(store.refreshing || !store.connected)
-                Toggle("刷新收藏后自动下载", isOn: $draft.autoDownload).settingsSwitchTint()
+                Toggle(tr("刷新收藏后自动下载"), isOn: $draft.autoDownload).settingsSwitchTint()
                 NavigationLink {
                     DownloadDirectoryControls(bookmark: $draft.directoryBookmark, name: $draft.directoryName)
-                } label: { LabeledContent("下载目录", value: draft.directoryName) }
+                } label: { LabeledContent(tr("下载目录"), value: draft.directoryBookmark == nil ? tr(draft.directoryName) : draft.directoryName) }
                     .accessibilityIdentifier("downloadDirectorySettings")
-                Toggle("隐藏已完成任务", isOn: $draft.hideCompleted).settingsSwitchTint()
-                Toggle("隐藏已删除任务", isOn: $draft.hideDeleted).settingsSwitchTint()
+                Toggle(tr("隐藏已完成任务"), isOn: $draft.hideCompleted).settingsSwitchTint()
+                Toggle(tr("隐藏已删除任务"), isOn: $draft.hideDeleted).settingsSwitchTint()
             }
             Section {
-                Text("密码仅存于此设备的系统钥匙串。关闭“记住账号”会移除此应用保存的所有账号密码。删除下载任务会保留已导出的 PDF。")
+                Text(tr("密码仅存于此设备的系统钥匙串。关闭“记住账号”会移除此应用保存的所有账号密码。删除下载任务会保留已导出的 PDF。"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
-        }.navigationTitle("账号设置").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle(tr("账号设置")).navigationBarTitleDisplayMode(.inline)
             .onAppear { if !initialized { draft = store.preferences; username = store.displayAccount; initialized = true } }
             .toolbar { ToolbarItem(placement: .confirmationAction) {
-                Button("保存") { if saveDraft() { store.log("账号设置已保存"); onSaved() } }
+                Button(tr("保存")) { if saveDraft() { store.log("账号设置已保存"); onSaved() } }
                     .disabled(store.signingIn).accessibilityIdentifier("saveAccount")
             } }
             .tint(.primary)
@@ -264,19 +267,19 @@ struct TagBlacklistView: View {
     @State private var titleDraft = ""
     var body: some View {
         Form {
-            Section("标签黑名单") {
-                TextField("例如：AI绘图, 血腥", text: $draft, axis: .vertical)
+            Section(tr("标签黑名单")) {
+                TextField(tr("例如：AI绘图, 血腥"), text: $draft, axis: .vertical)
                     .lineLimit(2...5)
-                Text("多个标签用逗号分隔，支持模糊匹配；推荐及搜索结果中包含这些标签的作品都会隐藏。")
+                Text(tr("多个标签用逗号分隔，支持模糊匹配；推荐及搜索结果中包含这些标签的作品都会隐藏。"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            Section("漫画名黑名单") {
-                TextField("例如：侦探", text: $titleDraft, axis: .vertical).lineLimit(2...5).accessibilityIdentifier("titleBlacklistField")
-                Text("多个关键词用逗号或换行分隔，支持模糊匹配。例如填写“侦探”，即可在推荐及搜索结果中隐藏标题含“名侦探”的作品。")
+            Section(tr("漫画名黑名单")) {
+                TextField(tr("例如：侦探"), text: $titleDraft, axis: .vertical).lineLimit(2...5).accessibilityIdentifier("titleBlacklistField")
+                Text(tr("多个关键词用逗号或换行分隔，支持模糊匹配。例如填写“侦探”，即可在推荐及搜索结果中隐藏标题含“名侦探”的作品。"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
             BlacklistComicsSection(store: store)
-        }.navigationTitle("黑名单").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("保存") {
+        }.navigationTitle(tr("黑名单")).navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("保存")) {
             var value = store.preferences; value.tagBlacklist = draft; value.titleBlacklist = titleDraft
             if store.savePreferences(value) { dismiss() }
         } } }.onAppear { draft = store.preferences.tagBlacklist ?? ""; titleDraft = store.preferences.titleBlacklist ?? "" }.tint(.primary)

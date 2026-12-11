@@ -13,7 +13,7 @@ struct BlacklistComicsSection: View {
             DisclosureGroup(isExpanded: $expanded) {
                 LazyVStack(spacing: 10) {
                     if entries.isEmpty {
-                        Text("暂无漫画").font(.subheadline).foregroundStyle(.secondary)
+                        Text(tr("暂无漫画")).font(.subheadline).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity).padding(.vertical, 24)
                     }
                     ForEach(entries) { entry in
@@ -24,7 +24,7 @@ struct BlacklistComicsSection: View {
                                 Text(entry.title).font(.subheadline.weight(.medium)).lineLimit(2)
                                 Text(entry.reference).font(.caption).foregroundStyle(.secondary)
                             }.frame(maxWidth: .infinity, alignment: .leading)
-                            Button("移出黑名单") {
+                            Button(tr("移出黑名单")) {
                                 do { try store.removeFromBlacklist(entry) } catch { failure = error.localizedDescription }
                             }.font(.caption).buttonStyle(.borderless).fixedSize(horizontal: true, vertical: false)
                                 .accessibilityIdentifier("removeBlacklist-" + entry.id)
@@ -35,7 +35,7 @@ struct BlacklistComicsSection: View {
             } label: {
                 HStack(spacing: 16) {
                     Image(systemName: "nosign").symbolRenderingMode(.monochrome).frame(width: 24)
-                    Text("漫画黑名单")
+                    Text(tr("漫画黑名单"))
                     Spacer()
                     Text("\(entries.count)").foregroundStyle(.secondary).monospacedDigit()
                 }.accessibilityIdentifier("blacklistToggle")
@@ -44,10 +44,10 @@ struct BlacklistComicsSection: View {
             .transaction { $0.animation = nil }
             .listRowInsets(EdgeInsets())
             .accessibilityIdentifier("blacklistDisclosure")
-        } footer: { Text("名单包含原来的排除、隐藏和不喜欢记录。移出后解除漫画限制，已删除的 PDF 不会恢复。") }
-        .alert("操作未完成", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-            Button("好", role: .cancel) { failure = nil }
-        } message: { Text(failure ?? "") }
+        } footer: { Text(tr("名单包含原来的排除、隐藏和不喜欢记录。移出后解除漫画限制，已删除的 PDF 不会恢复。")) }
+        .alert(tr("操作未完成"), isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button(tr("好"), role: .cancel) { failure = nil }
+        } message: { Text(tr(failure ?? "")) }
     }
 
     @ViewBuilder private func cover(_ entry: ComicBlacklistEntry) -> some View {
@@ -78,7 +78,7 @@ private struct CenteredBlacklistDisclosureStyle: DisclosureGroupStyle {
                 .padding(.horizontal, 24).padding(.vertical, 14)
                 .frame(minHeight: 48).contentShape(Rectangle())
             }.buttonStyle(.plain)
-                .accessibilityValue(configuration.isExpanded ? "已展开" : "已收起")
+                .accessibilityValue(configuration.isExpanded ? tr("已展开") : tr("已收起"))
             if configuration.isExpanded {
                 Divider().padding(.horizontal, 24)
                 configuration.content

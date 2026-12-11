@@ -40,7 +40,7 @@ struct SimulatedSearchProgressText: View {
     let startedAt: Date
     var body: some View {
         TimelineView(.periodic(from: startedAt, by: 0.5)) { context in
-            Text("正在搜索 · \(SearchDisplayProgress.percent(startedAt: startedAt, now: context.date))%")
+            Text(String(format: tr("正在搜索 · %ld%%"), SearchDisplayProgress.percent(startedAt: startedAt, now: context.date)))
                 .monospacedDigit().accessibilityIdentifier("simulatedSearchProgress")
         }
     }

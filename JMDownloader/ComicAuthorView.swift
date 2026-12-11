@@ -53,7 +53,7 @@ struct ComicAuthorView: View {
     var body: some View {
         authorList
         .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle(showsSavedAuthors ? "已收藏的作者" : (selectedAuthor.isEmpty ? "作者信息" : selectedAuthor))
+        .navigationTitle(showsSavedAuthors ? tr("已收藏的作者") : (selectedAuthor.isEmpty ? tr("作者信息") : selectedAuthor))
         .toolbar { authorToolbar }
         .onChangeCompat(of: savedAuthors) { _, _ in syncSavedAuthors() }
         .navigationBarTitleDisplayMode(.inline)
@@ -68,12 +68,12 @@ struct ComicAuthorView: View {
         }
         .sheet(item: $onlineComic) { OnlineComicReader(store: store, comic: $0) }
         .sheet(item: $detailComic) { CoverPreview(comic: $0, preferences: store.preferences) }
-        .alert("是否下载该漫画？", isPresented: Binding(
+        .alert(tr("是否下载该漫画？"), isPresented: Binding(
             get: { excludedDownload != nil }, set: { if !$0 { excludedDownload = nil } }
         ), presenting: excludedDownload) { work in
-            Button("确认") { download(work, confirmed: true) }
+            Button(tr("确认")) { download(work, confirmed: true) }
         } message: { _ in
-            Text("该漫画在黑名单中")
+            Text(tr("该漫画在黑名单中"))
         }
     }
 
@@ -82,22 +82,22 @@ struct ComicAuthorView: View {
             ToolbarItem(placement: .navigationBarTrailing) {
                 if showsSavedAuthors {
                     Menu {
-                        AppButton("取消收藏", systemImage: "star.slash", action: toggleSavedAuthor)
+                        AppButton(tr("取消收藏"), systemImage: "star.slash", action: toggleSavedAuthor)
                         Menu {
-                            Picker("查看其他作者", selection: $selectedAuthor) {
+                            Picker(tr("查看其他作者"), selection: $selectedAuthor) {
                                 ForEach(authors, id: \.self) { name in Text(name).tag(name) }
                             }.pickerStyle(.inline)
-                        } label: { Label("查看其他作者", systemImage: "person.2") }
+                        } label: { Label(tr("查看其他作者"), systemImage: "person.2") }
                         .disabled(authors.count < 2)
                     } label: { Image(systemName: "ellipsis").foregroundStyle(.primary) }
                     .menuOrder(.fixed)
-                    .accessibilityLabel("更多")
+                    .accessibilityLabel(tr("更多"))
                     .accessibilityIdentifier("savedAuthorsMore")
                 } else {
                     let saved = savedAuthors.contains(selectedAuthor)
                     Button(action: toggleSavedAuthor) {
                         Image(systemName: saved ? "star.fill" : "star")
-                    }.accessibilityLabel(saved ? "取消收藏作者" : "收藏作者")
+                    }.accessibilityLabel(saved ? tr("取消收藏作者") : tr("收藏作者"))
                 }
             }
         }
@@ -114,7 +114,7 @@ struct ComicAuthorView: View {
             ScrollView {
                 LazyVStack(spacing: 9) {
                     if !showsSavedAuthors && authors.count > 1 {
-                        Picker("作者", selection: $selectedAuthor) {
+                        Picker(tr("作者"), selection: $selectedAuthor) {
                             ForEach(authors, id: \.self) { Text($0).tag($0) }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,14 +159,14 @@ struct ComicAuthorView: View {
     private var status: some View {
         LibraryStatusMessage(
             state: loading ? .loading : (failure == nil ? .empty : .failed),
-            title: loading ? "正在加载" : (failure != nil ? "加载失败" : (showsSavedAuthors && authors.isEmpty ? "暂无已收藏的作者" : "暂无漫画作品")),
+            title: loading ? tr("正在加载") : (failure != nil ? tr("加载失败") : (showsSavedAuthors && authors.isEmpty ? tr("暂无已收藏的作者") : tr("暂无漫画作品"))),
             identifier: "authorLibraryStatus"
         ) {
             if !loading, let failure {
-                Text(failure)
-                if comic != nil || showsSavedAuthors { Button("重试") { retry += 1 } }
+                Text(tr(failure))
+                if comic != nil || showsSavedAuthors { Button(tr("重试")) { retry += 1 } }
             } else if !loading && authors.isEmpty {
-                Text(showsSavedAuthors ? "在作者主页点击星标即可收藏" : "平台未提供作者信息")
+                Text(showsSavedAuthors ? tr("在作者主页点击星标即可收藏") : tr("平台未提供作者信息"))
             }
         }
     }
@@ -186,10 +186,10 @@ struct ComicAuthorView: View {
             .accessibilityLabel(work.title)
             .contextMenu {
                 StableControl(key: ComicContextMenuState(owner: ObjectIdentifier(store), account: store.account, comic: work, reference: "author", flags: [job?.state.isRunning == true, store.isDownloaded(work), store.scanningDownloads, store.isComicBlacklisted(work)])) {
-                    AppButton("下载", systemImage: "arrow.down") { download(work) }
+                    AppButton(tr("下载"), systemImage: "arrow.down") { download(work) }
                         .disabled(job?.state.isRunning == true || store.isDownloaded(work))
-                    AppButton("在线预览", systemImage: "book") { onlineComic = work }
-                    AppButton("拉入黑名单", systemImage: "nosign") { store.addToBlacklist([work], forAccount: owner) }
+                    AppButton(tr("在线预览"), systemImage: "book") { onlineComic = work }
+                    AppButton(tr("拉入黑名单"), systemImage: "nosign") { store.addToBlacklist([work], forAccount: owner) }
                         .disabled(store.isAutomaticExcluded(work, owner: owner))
                 }.equatable()
             }
@@ -199,7 +199,7 @@ struct ComicAuthorView: View {
                     Image(systemName: "checkmark").font(.caption.weight(.semibold))
                         .foregroundStyle(.primary).frame(width: 30, height: 30)
                         .background(.regularMaterial, in: Circle()).padding(10)
-                        .accessibilityLabel("已完成")
+                        .accessibilityLabel(tr("已完成"))
                 } else {
                     ThumbnailProgressButton(job: job) {
                         if job.state.isRunning { store.engine.pause(job.id) }
@@ -221,9 +221,9 @@ struct ComicAuthorView: View {
                 if let job, job.state != .deleted {
                     JobProgressBar(value: job.displayProgress, reversed: job.state == .exporting)
                     HStack {
-                        Text(job.state.label).foregroundStyle(.secondary)
+                        Text(tr(job.state.label)).foregroundStyle(.secondary)
                         Spacer()
-                        Text(job.progressLabel)
+                        Text(tr(job.progressLabel))
                     }.font(.caption2).monospacedDigit()
                 } else {
                     Text(work.reference).font(.caption2).foregroundStyle(.secondary)
@@ -239,7 +239,7 @@ struct ComicAuthorView: View {
 
     private func download(_ work: Comic, confirmed: Bool = false) {
         guard let owner, store.clients[owner] != nil else {
-            store.alert = "请先登录 \(work.source.label)。"
+            store.alert = String(format: tr("请先登录 %@。"), work.source.label)
             return
         }
         if !confirmed && store.isAutomaticExcluded(work, owner: owner) {
@@ -255,7 +255,7 @@ struct ComicAuthorView: View {
         defer { if !Task.isCancelled && selectedAuthor.isEmpty { loading = false } }
         if showsSavedAuthors { syncSavedAuthors(); return }
         guard let comic else {
-            failure = "这个 PDF 没有关联的平台漫画。"
+            failure = tr("这个 PDF 没有关联的平台漫画。")
             return
         }
         do {
@@ -316,7 +316,7 @@ struct ComicAuthorView: View {
     ) async throws -> Value {
         guard let owner,
               let api = store.clients[owner] else {
-            throw JMError.message("请先登录 \(comic?.source.label ?? "漫画平台")。")
+            throw JMError.message(String(format: tr("请先登录 %@。"), comic?.source.label ?? tr("漫画平台")))
         }
         do { return try await operation(api) }
         catch JMError.authenticationExpired {

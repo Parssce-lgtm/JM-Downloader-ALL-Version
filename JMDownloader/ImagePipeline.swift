@@ -10,7 +10,7 @@ actor ImagePipeline {
     static func decoded(_ data: Data, page: PageAsset) throws -> CGImage {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-            throw JMError.message("下载内容不是有效图片，请重试或更换图片域名。")
+            throw JMError.message(tr("下载内容不是有效图片，请重试或更换图片域名。"))
         }
         let filename = (page.filename as NSString).deletingPathExtension
         let strips = JMCrypto.strips(chapterID: Int(page.chapterID) ?? 0, filename: filename, scrambleID: page.scrambleID)
@@ -18,16 +18,16 @@ actor ImagePipeline {
         guard image.height >= strips, image.width <= 30000, image.height <= 100000,
               let context = CGContext(data: nil, width: image.width, height: image.height,
                                       bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw JMError.message("图片尺寸不受支持。") }
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw JMError.message(tr("图片尺寸不受支持。")) }
         for slice in JMCrypto.slices(height: image.height, count: strips) {
             guard let part = image.cropping(to: CGRect(x: 0, y: slice.source, width: image.width, height: slice.height)) else {
-                throw JMError.message("图片解扰失败。")
+                throw JMError.message(tr("图片解扰失败。"))
             }
             // CGImage crops use top-left pixels; CGContext's default origin is bottom-left.
             context.draw(part, in: CGRect(x: 0, y: image.height - slice.destination - slice.height,
                                          width: image.width, height: slice.height))
         }
-        guard let result = context.makeImage() else { throw JMError.message("图片合成失败。") }
+        guard let result = context.makeImage() else { throw JMError.message(tr("图片合成失败。")) }
         return result
     }
 
@@ -44,7 +44,7 @@ actor ImagePipeline {
         let metadata: [String: Any] = [kCGPDFContextTitle as String: job.comic.title,
                                        kCGPDFContextKeywords as String: job.comic.tags]
         guard let consumer = CGDataConsumer(url: temporary as CFURL),
-              let context = CGContext(consumer: consumer, mediaBox: nil, metadata as CFDictionary) else { throw JMError.message("无法在应用内部创建 PDF，请检查剩余存储空间。") }
+              let context = CGContext(consumer: consumer, mediaBox: nil, metadata as CFDictionary) else { throw JMError.message(tr("无法在应用内部创建 PDF，请检查剩余存储空间。")) }
         var skipped = Set<Int>()
         var written = 0
         var lastProgress = Date.distantPast
@@ -69,9 +69,9 @@ actor ImagePipeline {
             }
             context.closePDF()
         } catch { context.closePDF(); throw error }
-        guard written > 0 else { throw JMError.message("没有可生成 PDF 的有效图片，任务未标记完成；请稍后重试或检查图片线路。") }
+        guard written > 0 else { throw JMError.message(tr("没有可生成 PDF 的有效图片，任务未标记完成；请稍后重试或检查图片线路。")) }
         guard let pdf = CGPDFDocument(temporary as CFURL), pdf.numberOfPages == written else {
-            throw JMError.message("PDF 完整性校验失败，缓存已保留。")
+            throw JMError.message(tr("PDF 完整性校验失败，缓存已保留。"))
         }
         try Task.checkCancellation()
         var scoped = false
@@ -80,7 +80,7 @@ actor ImagePipeline {
             var stale = false
             directory = try URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
             scoped = directory.startAccessingSecurityScopedResource()
-            guard scoped || DownloadDirectory.isAppDirectory(directory) else { throw JMError.message("下载目录授权已失效，请重新选择目录。") }
+            guard scoped || DownloadDirectory.isAppDirectory(directory) else { throw JMError.message(tr("下载目录授权已失效，请重新选择目录。")) }
         }
         defer { if scoped { directory.stopAccessingSecurityScopedResource() } }
         let name = Validation.safeName(job.comic.title) + " [\(job.comic.source.label) \(job.comic.id)]"

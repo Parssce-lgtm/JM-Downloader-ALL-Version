@@ -6,14 +6,15 @@ import UIKit
 // back into the control while its thumb is still under the user's finger.
 struct LibraryTabControl: UIViewRepresentable {
     @Binding var selection: LibraryTab
+    @Environment(\.locale) private var locale
 
     func makeUIView(context: Context) -> TrackingSegmentedControl {
         let control = TrackingSegmentedControl(frame: .zero)
         for (index, tab) in LibraryTab.allCases.enumerated() {
-            control.insertSegment(withTitle: tab.rawValue, at: index, animated: false)
+            control.insertSegment(withTitle: tr(tab.rawValue), at: index, animated: false)
         }
         control.accessibilityIdentifier = "libraryTabs"
-        control.accessibilityLabel = "浏览类型"
+        control.accessibilityLabel = tr("浏览类型")
         control.displaySelection(LibraryTab.allCases.firstIndex(of: selection)!)
         control.selectionCommitted = { index in
             guard LibraryTab.allCases.indices.contains(index) else { return }
@@ -23,6 +24,16 @@ struct LibraryTabControl: UIViewRepresentable {
     }
 
     func updateUIView(_ control: TrackingSegmentedControl, context: Context) {
+        if control.accessibilityLanguage != locale.identifier {
+            control.accessibilityLanguage = locale.identifier
+            control.accessibilityLabel = tr("浏览类型")
+            for (index, tab) in LibraryTab.allCases.enumerated() {
+                let title = tr(tab.rawValue)
+                if control.titleForSegment(at: index) != title {
+                    control.setTitle(title, forSegmentAt: index)
+                }
+            }
+        }
         control.selectionCommitted = { index in
             guard LibraryTab.allCases.indices.contains(index) else { return }
             let tab = LibraryTab.allCases[index]
@@ -194,12 +205,12 @@ struct PreviewModeMenuButton: View {
             store.savePreferences(preferences)
         } label: {
             if showsIcon {
-                Label("切换预览方式", systemImage: usesThumbnails ? "list.bullet" : "square.grid.3x3")
+                Label(tr("切换预览方式"), systemImage: usesThumbnails ? "list.bullet" : "square.grid.3x3")
             } else {
-                Text("切换预览方式")
+                Text(tr("切换预览方式"))
             }
         }
-        .accessibilityValue(usesThumbnails ? "缩略图" : "列表")
+        .accessibilityValue(usesThumbnails ? tr("缩略图") : tr("列表"))
         .accessibilityIdentifier("switchPreviewMode")
     }
 }
@@ -217,16 +228,16 @@ struct NativePickerReferenceView: View {
     var body: some View {
         NavigationStack {
             VStack {
-                Picker("浏览类型", selection: $selection) {
+                Picker(tr("浏览类型"), selection: $selection) {
                     ForEach(LibraryTab.allCases, id: \.self) {
-                        Text($0.rawValue).tag($0)
+                        Text(tr($0.rawValue)).tag($0)
                     }
                 }.pickerStyle(.segmented).labelsHidden()
                     .accessibilityIdentifier("libraryTabs")
                 Spacer()
             }.padding(.horizontal, 16)
                 .background(Color(uiColor: .systemGroupedBackground))
-                .navigationTitle("系统控件对照").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(tr("系统控件对照")).navigationBarTitleDisplayMode(.inline)
         }
     }
 }

@@ -19,7 +19,7 @@ final class AppearanceLibraryTests: XCTestCase {
             print("CONTROL_CAPTURE appearance-\(endTitle) \(Date().timeIntervalSince1970) 7")
             from.press(forDuration: 0.15, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1)
             XCTAssertTrue(picker.buttons[endTitle].isSelected)
-            let bar = app.navigationBars["主题设置"]
+            let bar = app.navigationBars["个性化"]
             let dark = endTitle == "深色"
             let appearance = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 let value = self.brightness(bar.screenshot().image)
@@ -29,7 +29,7 @@ final class AppearanceLibraryTests: XCTestCase {
             XCTAssertEqual(picker.frame, original)
             capture(app, "appearance-" + endTitle)
         }
-        app.navigationBars["主题设置"].buttons.firstMatch.tap()
+        app.navigationBars["个性化"].buttons.firstMatch.tap()
         app.buttons["完成"].tap()
         let tabs = app.segmentedControls["libraryTabs"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 5))

@@ -6,7 +6,7 @@ struct ComicBlacklistEntry: Identifiable {
     var comic: Comic?
     var localRecords: [LocalPDFExclusion] = []
     var title: String { comic?.title ?? localRecords.first?.title ?? "漫画" }
-    var reference: String { comic?.reference ?? localRecords.first?.reference ?? "本地 PDF" }
+    var reference: String { comic?.reference ?? localRecords.first?.reference ?? tr("本地 PDF") }
     var cover: Data? { localRecords.compactMap(\.cover).first }
 }
 
@@ -55,7 +55,7 @@ extension AppStore {
             let parts = key.split(separator: ":", maxSplits: 1)
             guard parts.count == 2, let platform = ComicPlatform(rawValue: String(parts[0])) else { continue }
             indexes[key] = result.count
-            result.append(ComicBlacklistEntry(id: key, comic: Comic(id: String(parts[1]), title: "已加入黑名单的漫画", platform: platform)))
+            result.append(ComicBlacklistEntry(id: key, comic: Comic(id: String(parts[1]), title: tr("已加入黑名单的漫画"), platform: platform)))
         }
         for record in pdfLibrary.exclusions {
             let key = record.blacklistKey

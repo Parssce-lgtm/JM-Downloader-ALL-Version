@@ -8,7 +8,7 @@ struct DownloadIsland: Widget {
         ActivityConfiguration(for: DownloadActivityAttributes.self) { context in
             VStack(alignment: .leading) {
                 HStack {
-                    Text(context.state.finished ? "下载完成" : "正在下载 · \(context.state.total) 部漫画")
+                    Text(context.state.finished ? context.state.localized("下载完成") : context.state.localized("正在下载") + " · " + String(context.state.total))
                     Spacer()
                     status(context.state)
                 }
@@ -19,7 +19,7 @@ struct DownloadIsland: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     HStack(spacing: 8) {
                         if context.state.finished {
-                            Text("下载完成").font(.headline)
+                            Text(context.state.localized("下载完成")).font(.headline)
                             Spacer()
                         } else {
                             Group {
@@ -32,8 +32,8 @@ struct DownloadIsland: Widget {
                             .offset(y: -6)
                             .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(context.state.title ?? "漫画下载").font(.headline).lineLimit(2)
-                                Text(context.state.stage?.label ?? "正在下载").font(.caption).foregroundStyle(.secondary)
+                                Text(context.state.title ?? context.state.localized("漫画下载")).font(.headline).lineLimit(2)
+                                Text(context.state.localized(context.state.stage?.label ?? "正在下载")).font(.caption).foregroundStyle(.secondary)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         }
                         status(context.state)
@@ -53,7 +53,7 @@ struct DownloadIsland: Widget {
     }
 
     @ViewBuilder private func status(_ state: DownloadActivityAttributes.ContentState) -> some View {
-        if state.finished { Image(systemName: "checkmark").accessibilityLabel("全部完成") }
+        if state.finished { Image(systemName: "checkmark").accessibilityLabel(state.localized("下载完成")) }
         else { Text("\(state.percent)%").monospacedDigit() }
     }
 }

@@ -10,21 +10,21 @@ struct DeveloperSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("在线预览", isOn: Binding(get: { store.preferences.onlinePreviewEnabled == true }, set: { enabled in
+                Toggle(tr("在线预览"), isOn: Binding(get: { store.preferences.onlinePreviewEnabled == true }, set: { enabled in
                     var preferences = store.preferences
                     preferences.onlinePreviewEnabled = enabled
                     store.savePreferences(preferences)
                 })).settingsSwitchTint().accessibilityIdentifier("enableOnlinePreview")
-                Toggle("下载码分享", isOn: Binding(get: { store.preferences.downloadCodeEnabled == true }, set: { enabled in
+                Toggle(tr("下载码分享"), isOn: Binding(get: { store.preferences.downloadCodeEnabled == true }, set: { enabled in
                     var preferences = store.preferences
                     preferences.downloadCodeEnabled = enabled
                     store.savePreferences(preferences)
                 })).settingsSwitchTint().accessibilityIdentifier("enableDownloadCode")
             }
-            Section("漫画亮度") {
+            Section(tr("漫画亮度")) {
                 ComicBrightnessSlider(store: store)
             }
-        }.navigationTitle("开发者功能").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle(tr("开发者功能")).navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -43,7 +43,7 @@ private struct ComicBrightnessSlider: View {
 
     var body: some View {
         Slider(value: $position, in: 1...3) {
-            Text("漫画亮度")
+            Text(tr("漫画亮度"))
         } minimumValueLabel: {
             Text("1")
         } maximumValueLabel: {
@@ -53,13 +53,13 @@ private struct ComicBrightnessSlider: View {
             if !editing { saveLevel() }
         }
         .settingsSwitchTint()
-        .accessibilityValue("\(level) 档")
+        .accessibilityValue(String(format: tr("%ld 档"), level))
         .accessibilityIdentifier("comicBrightnessSlider")
         .onChangeCompat(of: position) { _, _ in
             if !isEditing { saveLevel() }
         }
         let percent = Int(Preferences.comicBrightnessMultiplier(for: level) * 100)
-        Text("\(level) 档 · \(percent)% 亮度" + (colorScheme == .dark ? "" : "（仅深色模式生效）"))
+        Text(String(format: tr("%ld 档 · %ld%% 亮度"), level, percent) + (colorScheme == .dark ? "" : tr("（仅深色模式生效）")))
             .font(.footnote).foregroundStyle(.secondary)
     }
 
@@ -86,15 +86,15 @@ private struct PDFSortSettings: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text("排序").font(.headline)
+            Text(tr("排序")).font(.headline)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 24)
 
             HStack {
-                Text("排序方式")
+                Text(tr("排序方式"))
                 Spacer()
-                Picker("排序方式", selection: $sort) {
-                    ForEach(PDFSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                Picker(tr("排序方式"), selection: $sort) {
+                    ForEach(PDFSort.allCases, id: \.self) { Text(tr($0.rawValue)).tag($0) }
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
@@ -106,7 +106,7 @@ private struct PDFSortSettings: View {
             .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
 
             Button { dismiss() } label: {
-                Text("完成").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                Text(tr("完成")).font(.headline).frame(maxWidth: .infinity, minHeight: 44)
                     .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
             }
             .buttonStyle(.borderedProminent)
@@ -293,37 +293,37 @@ struct PDFLibraryView: View {
                                             favorites: library.arrangement.favorites, ready: library.hasScannedFiles)
         return VStack(spacing: 6) {
             HStack(spacing: 18) {
-                Button { searchVisible.toggle(); searchFocused = searchVisible } label: { Label("搜索", systemImage: "magnifyingglass") }
+                Button { searchVisible.toggle(); searchFocused = searchVisible } label: { Label(tr("搜索"), systemImage: "magnifyingglass") }
                     .accessibilityIdentifier("openLocalPDFSearch")
                 Spacer()
                 if selecting {
-                    Button("完成", action: finishSelection)
+                    Button(tr("完成"), action: finishSelection)
                         .accessibilityIdentifier("finishPDFSelection")
                 } else {
                     StableControl(key: PDFMenuState(usesThumbnails: usesThumbnails, categorizes: library.arrangement.categorizes)) {
                         Menu {
-                            AppButton("选择", systemImage: "checkmark.circle") {
+                            AppButton(tr("选择"), systemImage: "checkmark.circle") {
                                 searchFocused = false
                                 selection.removeAll()
                                 withAnimation(reduceMotion ? nil : .default) { selecting = true }
                             }
                             let categorized = library.arrangement.categorizes
-                            AppButton("分类", systemImage: categorized ? "checkmark" : "circle") {
+                            AppButton(tr("分类"), systemImage: categorized ? "checkmark" : "circle") {
                                 updateArrangement { $0.categorizes.toggle() }
                             }
-                            .accessibilityValue(categorized ? "已开启" : "已关闭")
+                            .accessibilityValue(categorized ? tr("已开启") : tr("已关闭"))
                             PreviewModeMenuButton(store: store, usesThumbnails: displaysThumbnails, showsIcon: false)
                                 .disabled(library.arrangement.categorizes)
                             Divider()
-                            AppButton("排序", systemImage: "arrow.up.arrow.down") { showSortSettings = true }
-                        } label: { Label("更多", systemImage: "ellipsis.circle") }
+                            AppButton(tr("排序"), systemImage: "arrow.up.arrow.down") { showSortSettings = true }
+                        } label: { Label(tr("更多"), systemImage: "ellipsis.circle") }
                         .menuOrder(.fixed)
                         .accessibilityIdentifier("localPDFMore")
                     }.equatable()
                 }
             }.libraryControlRow().tint(.primary).padding(.horizontal, layout.sideInset)
             if searchVisible {
-                LibrarySearchField(prompt: "漫画名、JM 号或 #标签", query: $query,
+                LibrarySearchField(prompt: tr("漫画名、JM 号或 #标签"), query: $query,
                                    focused: $searchFocused, fieldID: "localPDFSearch",
                                    submitID: "submitLocalPDFSearch") { searchFocused = false }
                     .padding(.horizontal, layout.sideInset)
@@ -332,10 +332,10 @@ struct PDFLibraryView: View {
             ScrollView {
                 LazyVStack(spacing: 10) {
                     Color.clear.frame(height: 0).id("pdfTop")
-                    if !library.hasScannedFiles && failure == nil { ProgressView("正在读取 PDF…").tint(.primary).padding(32) }
+                    if !library.hasScannedFiles && failure == nil { ProgressView(tr("正在读取 PDF…")).tint(.primary).padding(32) }
                     else if displayed.isEmpty && (!library.arrangement.categorizes || failure != nil) {
-                        AppEmptyView(failure ?? (query.isEmpty ? "这里还没有 PDF" : "没有匹配的 PDF"), systemImage: "doc.richtext",
-                            description: Text(query.isEmpty ? "将 PDF 放入软件文件根目录，无需新建文件夹。" : "标签搜索必须以 # 开头；无标签元数据的 PDF 可按漫画名或 JM 号搜索。"))
+                        AppEmptyView(failure.map { tr($0) } ?? (query.isEmpty ? tr("这里还没有 PDF") : tr("没有匹配的 PDF")), systemImage: "doc.richtext",
+                            description: Text(query.isEmpty ? tr("将 PDF 放入软件文件根目录，无需新建文件夹。") : tr("标签搜索必须以 # 开头；无标签元数据的 PDF 可按漫画名或 JM 号搜索。")))
                     }
                     if library.arrangement.categorizes, let index = library.categoryIndex {
                         categoryList(index.categories(for: displayed))
@@ -343,19 +343,19 @@ struct PDFLibraryView: View {
                         let pinned = displayed.filter { library.arrangement.isMarked($0) }
                         let remaining = displayed.filter { !library.arrangement.isMarked($0) }
                         if !pinned.isEmpty {
-                            Label("置顶", systemImage: "pin").font(.subheadline.weight(.semibold))
+                            Label(tr("置顶"), systemImage: "pin").font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             pdfGrid(pinned)
                             if !remaining.isEmpty {
                                 VStack(alignment: .leading, spacing: 12) {
                                     Divider()
-                                    Text("未置顶").font(.subheadline.weight(.semibold))
+                                    Text(tr("未置顶")).font(.subheadline.weight(.semibold))
                                 }.padding(.top, 16).frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                         pdfGrid(remaining)
                     }
-                    Text("\(displayed.count) 个 PDF · 根目录").font(.caption).foregroundStyle(.secondary).padding(.vertical)
+                    Text(String(format: tr("%ld 个 PDF · 根目录"), displayed.count)).font(.caption).foregroundStyle(.secondary).padding(.vertical)
                 }
                 .padding(.top, 8)
                 .padding(.horizontal, layout.sideInset)
@@ -393,9 +393,9 @@ struct PDFLibraryView: View {
             .onChangeCompat(of: scenePhase) { _, phase in
                 if phase == .active, case nil = sheet { Task { await reload() } }
             }
-            .alert("操作未完成", isPresented: Binding(get: { actionFailure != nil }, set: { if !$0 { actionFailure = nil } })) {
-                Button("好", role: .cancel) { actionFailure = nil }
-            } message: { Text(actionFailure ?? "") }
+            .alert(tr("操作未完成"), isPresented: Binding(get: { actionFailure != nil }, set: { if !$0 { actionFailure = nil } })) {
+                Button(tr("好"), role: .cancel) { actionFailure = nil }
+            } message: { Text(tr(actionFailure ?? "")) }
             .sheet(item: $sheet, onDismiss: { Task { await reload() } }) { content in
                 Group {
                 switch content {
@@ -433,7 +433,7 @@ struct PDFLibraryView: View {
                     })) {
                         Group {
                             if group.files.isEmpty {
-                                Text("暂无置顶").font(.caption).foregroundStyle(.secondary).padding(.vertical, 8)
+                                Text(tr("暂无置顶")).font(.caption).foregroundStyle(.secondary).padding(.vertical, 8)
                             } else {
                                 pdfGrid(group.files)
                             }
@@ -444,7 +444,7 @@ struct PDFLibraryView: View {
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: group.id == "favorites" ? "pin" : "folder").frame(width: 24)
-                            Text(group.title).lineLimit(1)
+                            Text(group.id == "other" || group.id == "favorites" ? tr(group.title) : group.title).lineLimit(1)
                             Spacer(minLength: 8)
                             Text(group.files.count.formatted()).monospacedDigit().foregroundStyle(.secondary)
                         }
@@ -511,25 +511,25 @@ struct PDFLibraryView: View {
         HStack(spacing: 12) {
             Menu {
                 if store.preferences.downloadCodeEnabled == true {
-                    AppButton("分享下载码", systemImage: "number") {
+                    AppButton(tr("分享下载码"), systemImage: "number") {
                         do { sheet = .downloadCode(try ComicDownloadCode.share(files: selected)) }
                         catch { actionFailure = error.localizedDescription }
                     }.accessibilityIdentifier("shareDownloadCode")
                 }
-                AppButton("收藏", systemImage: "pin") {
+                AppButton(tr("收藏"), systemImage: "pin") {
                     updateArrangement { arrangement in
                         for file in selected { arrangement.setMarked(true, file: file, files: files) }
                     }
                 }
-                AppButton("分享", systemImage: "square.and.arrow.up") { presentShare(selected) }
+                AppButton(tr("分享"), systemImage: "square.and.arrow.up") { presentShare(selected) }
                     .accessibilityIdentifier("shareSelectedPDFs")
             } label: { selectionIcon("ellipsis") }
             .menuOrder(.fixed)
             .disabled(selected.isEmpty)
             .modifier(PDFSelectionControlStyle())
-            .accessibilityLabel("更多")
+            .accessibilityLabel(tr("更多"))
             .accessibilityIdentifier("moreSelectedPDFs")
-            Text(selected.isEmpty ? "选择项目" : "已选择 \(selected.count) 部漫画")
+            Text(selected.isEmpty ? tr("选择项目") : String(format: tr("已选择 %ld 部漫画"), selected.count))
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
                 .frame(maxWidth: .infinity)
@@ -543,7 +543,7 @@ struct PDFLibraryView: View {
             }
             .disabled(selected.isEmpty)
             .modifier(PDFSelectionControlStyle())
-            .accessibilityLabel("删除所选 PDF")
+            .accessibilityLabel(tr("删除所选 PDF"))
             .accessibilityIdentifier("deleteSelectedPDFs")
             .popover(isPresented: deletionBinding(for: nil), attachmentAnchor: .rect(.bounds), arrowEdge: nil) {
                 deletionContent
@@ -598,7 +598,7 @@ struct PDFLibraryView: View {
         }.buttonStyle(.plain).accessibilityLabel(file.title)
             .opacity(library.isDisliked(file.id) ? 0.42 : 1)
             .accessibilityIdentifier("localPDF-" + file.url.lastPathComponent)
-            .accessibilityValue(selecting ? (selected ? "已选择" : "未选择") : (library.isDisliked(file.id) ? "已拉入黑名单" : ""))
+            .accessibilityValue(selecting ? (selected ? tr("已选择") : tr("未选择")) : (library.isDisliked(file.id) ? tr("已拉入黑名单") : ""))
             .accessibilityAddTraits(selecting && selected ? .isSelected : [])
             .disabled(busy.contains(file.id))
             .contextMenu {
@@ -624,18 +624,18 @@ struct PDFLibraryView: View {
         let marked = library.arrangement.isMarked(file)
         Button {
             updateArrangement { $0.setMarked(!marked, file: file, files: library.files) }
-        } label: { Label(marked ? "取消置顶" : "置顶", systemImage: marked ? "pin.slash" : "pin") }
-        AppButton("分享", systemImage: "square.and.arrow.up") { presentShare([file]) }
-        Button { sheet = .details(file) } label: { Label("详细信息", systemImage: "info.circle") }
-        AppButton("查看作者信息", systemImage: "person.crop.circle") {
+        } label: { Label(marked ? tr("取消置顶") : tr("置顶"), systemImage: marked ? "pin.slash" : "pin") }
+        AppButton(tr("分享"), systemImage: "square.and.arrow.up") { presentShare([file]) }
+        Button { sheet = .details(file) } label: { Label(tr("详细信息"), systemImage: "info.circle") }
+        AppButton(tr("查看作者信息"), systemImage: "person.crop.circle") {
             onAuthor(file.platform.flatMap { platform in
                 file.comicID.isEmpty ? nil : Comic(id: file.comicID, title: file.title, platform: platform)
             })
         }
-        Button { addToBlacklist(file) } label: { Label("拉入黑名单", systemImage: "nosign") }
+        Button { addToBlacklist(file) } label: { Label(tr("拉入黑名单"), systemImage: "nosign") }
             .disabled(library.isDisliked(file.id))
         Button(role: .destructive) { deletion = PDFDeletionRequest(files: [file]) } label: {
-            Label("删除源文件", systemImage: "trash")
+            Label(tr("删除源文件"), systemImage: "trash")
         }
     }
     private func deletionBinding(for fileID: String?) -> Binding<Bool> {
@@ -655,10 +655,10 @@ struct PDFLibraryView: View {
     @ViewBuilder private var deletionContent: some View {
         if let request = deletion {
             ComicConfirmationPopover(
-                title: request.isBatch ? "删除所选 PDF？" : "删除源PDF？",
-                message: request.isBatch ? "将删除选中的源 PDF 文件。" : "", tint: .red,
+                title: request.isBatch ? tr("删除所选 PDF？") : tr("删除源PDF？"),
+                message: request.isBatch ? tr("将删除选中的源 PDF 文件。") : "", tint: .red,
                 identifier: "confirmDeletePDF", destructive: true, singleLine: !request.isBatch,
-                confirmationLabel: request.isBatch ? "删除 \(request.files.count) 个项目" : "确认"
+                confirmationLabel: request.isBatch ? String(format: tr("删除 %ld 个项目"), request.files.count) : tr("确认")
             ) {
                 deletion = nil
                 delete(request.files)
@@ -669,7 +669,7 @@ struct PDFLibraryView: View {
     private func presentShare(_ selected: [LocalPDF]) {
         guard case nil = sheet else { return }
         guard !selected.isEmpty, selected.allSatisfy({ FileManager.default.fileExists(atPath: $0.url.path) }) else {
-            actionFailure = "源 PDF 已不存在，请刷新后重试。"
+            actionFailure = tr("源 PDF 已不存在，请刷新后重试。")
             return
         }
         deletion = nil
@@ -703,7 +703,7 @@ struct PDFLibraryView: View {
                     try library.deleteSource(file)
                     removed.insert(file.id)
                 } catch {
-                    failures.append(file.title + " · " + error.localizedDescription)
+                    failures.append(file.title + " · " + tr(error.localizedDescription))
                 }
             }
             if !removed.isEmpty {
@@ -714,7 +714,7 @@ struct PDFLibraryView: View {
                 store.scanDownloadDirectory()
             }
             if let first = failures.first {
-                actionFailure = failures.count == 1 ? first : "有 \(failures.count) 个 PDF 未能删除。\n" + first
+                actionFailure = failures.count == 1 ? first : String(format: tr("有 %ld 个 PDF 未能删除。\n"), failures.count) + first
             }
         }
     }
@@ -766,8 +766,8 @@ private struct PDFCoverDetails: View {
                         }.font(.footnote).foregroundStyle(.secondary)
                     }.padding().frame(maxWidth: 600).frame(maxWidth: .infinity)
                 }
-            }.navigationTitle("封面详情").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Text("完成").foregroundStyle(.primary) }.tint(.primary) } }
+            }.navigationTitle(tr("封面详情")).navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Text(tr("完成")).foregroundStyle(.primary) }.tint(.primary) } }
         }
     }
 }
@@ -804,22 +804,22 @@ private struct ContinuousPDFReader: View {
     private func readerMenu(_ proxy: ScrollViewProxy) -> some View {
         Menu {
             Button { rememberPage.toggle() } label: {
-                Label("页数记忆", systemImage: rememberPage ? "checkmark" : "bookmark")
+                Label(tr("页数记忆"), systemImage: rememberPage ? "checkmark" : "bookmark")
             }
-            .accessibilityValue(rememberPage ? "已开启" : "已关闭")
+            .accessibilityValue(rememberPage ? tr("已开启") : tr("已关闭"))
             Menu {
-                Picker("页数定位", selection: Binding(get: { currentPage }, set: { go(to: $0, proxy: proxy) })) {
+                Picker(tr("页数定位"), selection: Binding(get: { currentPage }, set: { go(to: $0, proxy: proxy) })) {
                     ForEach(ratios.indices, id: \.self) { index in
                         Text(String(index + 1)).tag(index)
                     }
                 }.pickerStyle(.inline)
-            } label: { Label("页数定位", systemImage: "list.number") }
+            } label: { Label(tr("页数定位"), systemImage: "list.number") }
             .disabled(ratios.isEmpty)
             Divider()
-            Button { dismiss() } label: { Label("关闭阅读", systemImage: "xmark") }
+            Button { dismiss() } label: { Label(tr("关闭阅读"), systemImage: "xmark") }
         } label: { Image(systemName: "ellipsis").foregroundStyle(.primary) }
         .menuOrder(.fixed)
-        .accessibilityLabel("更多")
+        .accessibilityLabel(tr("更多"))
         .accessibilityIdentifier("pdfReaderMore")
     }
 
@@ -833,7 +833,7 @@ private struct ContinuousPDFReader: View {
                 if let failure {
                     AppEmptyView(failure, systemImage: "doc.richtext")
                 } else if ratios.isEmpty {
-                    ProgressView("正在读取 PDF…").tint(.primary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ProgressView(tr("正在读取 PDF…")).tint(.primary).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 0) {
@@ -844,7 +844,7 @@ private struct ContinuousPDFReader: View {
                                     .frame(width: geometry.size.width, height: geometry.size.width * ratios[index])
                                     .background(Color.white)
                                     .accessibilityElement(children: .ignore)
-                                    .accessibilityLabel("漫画页面")
+                                    .accessibilityLabel(tr("漫画页面"))
                                     .accessibilityIdentifier("pdfReaderPage-\(index)")
                                     .background {
                                         GeometryReader { page in
@@ -933,7 +933,7 @@ private struct PDFPageImage: View {
     var body: some View {
         Group {
             if let image { Image(decorative: image, scale: 1).resizable().scaledToFit().comicImageBrightness() }
-            else if let failure { Text(failure).font(.caption).foregroundStyle(.secondary).padding() }
+            else if let failure { Text(tr(failure)).font(.caption).foregroundStyle(.secondary).padding() }
             else { ProgressView().tint(.primary).frame(maxWidth: .infinity, minHeight: 64) }
         }.task(id: url.path + ":\(index):\(width)") {
             do {

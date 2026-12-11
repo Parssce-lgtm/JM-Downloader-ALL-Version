@@ -90,6 +90,6 @@ final class BackgroundWork {
         request.requiresNetworkConnectivity = jobs.contains { $0.pages.isEmpty || $0.finished.count < $0.pages.count }
         request.earliestBeginDate = Date(timeIntervalSinceNow: 60)
         do { try BGTaskScheduler.shared.submit(request) }
-        catch { store.log("系统未安排额外后台时间；下次返回应用会自动接续系统暂停的任务。") }
+        catch { store.log(tr("系统未安排额外后台时间；下次返回应用会自动接续系统暂停的任务。")) }
     }
 }
