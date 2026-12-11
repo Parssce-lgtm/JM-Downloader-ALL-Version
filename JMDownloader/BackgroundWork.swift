@@ -68,7 +68,7 @@ final class BackgroundWork {
         refresh()
     }
     func publishBatchCompletionIfIdle() async {
-        guard let store, !store.jobs.contains(where: { $0.state.isRunning || ($0.state == .paused && $0.resumeAutomatically == true) }) else { return }
+        guard let store, !store.jobs.contains(where: \.isInActiveBatch) else { return }
         if #available(iOS 16.2, *) { await Self.island.flush(store) }
     }
     func refresh() {

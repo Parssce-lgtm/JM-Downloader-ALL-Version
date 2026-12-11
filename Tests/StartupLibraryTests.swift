@@ -33,7 +33,35 @@ final class StartupLibraryTests: XCTestCase {
         store.enqueueAuthorWork(other, owner: "picacg:reader", confirmed: false)
         XCTAssertEqual(store.visibleJobs.count, 2)
         store.account = "another"
-        XCTAssertTrue(store.visibleJobs.isEmpty)
+        XCTAssertEqual(Set(store.visibleJobs.map(\.id)), Set(store.jobs.map(\.id)))
+    }
+
+    @MainActor func testActiveBatchFollowsAccountAndPlatformSwitch() {
+        let store = AppStore(inMemory: true)
+        store.account = "first"
+        store.clients["first"] = StartupProbe()
+        let comic = Comic(id: "123", title: "测试")
+        let tasks = [JobState.queued, .preparing, .downloading, .exporting, .paused].map {
+            DownloadJob(owner: "first", comic: comic, state: $0, resumeAutomatically: $0 == .paused)
+        }
+        let history = DownloadJob(owner: "first", comic: comic, state: .completed)
+        store.jobs = tasks + [history]
+        store.account = "second"
+        let expected = Set(tasks.map(\.id))
+        XCTAssertEqual(Set(store.visibleJobs.map(\.id)), expected)
+        store.switchPlatform(.picacg)
+        store.account = "picacg:reader"
+        XCTAssertEqual(Set(store.visibleJobs.map(\.id)), expected)
+        store.pauseAll()
+        XCTAssertEqual(Set(store.visibleJobs.map(\.id)), expected)
+        XCTAssertTrue(store.visibleJobs.allSatisfy { $0.state == .paused })
+        store.startAll()
+        XCTAssertTrue(store.visibleJobs.allSatisfy { $0.state.isRunning && $0.owner == "first" })
+        store.change(tasks[0].id) { $0.state = .completed }
+        XCTAssertTrue(store.visibleJobs.contains { $0.id == tasks[0].id })
+        store.preferences.hideCompleted = true
+        XCTAssertFalse(store.visibleJobs.contains { $0.id == tasks[0].id })
+        XCTAssertFalse(store.visibleJobs.contains { $0.id == history.id })
     }
 
     @MainActor func testFreshAndEmptySnapshotsSurviveRestartWithoutNetworkScan() async throws {

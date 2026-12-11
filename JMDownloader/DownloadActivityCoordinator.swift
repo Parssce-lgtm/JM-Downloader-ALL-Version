@@ -49,7 +49,7 @@ final class DownloadActivityCoordinator {
 
     private func synchronize(_ store: AppStore) async {
         let jobs = store.jobs
-        let running = jobs.filter { $0.state.isRunning || ($0.state == .paused && $0.resumeAutomatically == true) }
+        let running = jobs.filter(\.isInActiveBatch)
         let combined = members.union(running.map(\.id))
         if combined != members {
             members = combined

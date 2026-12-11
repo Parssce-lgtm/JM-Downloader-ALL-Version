@@ -12,7 +12,14 @@ final class AppStore: ObservableObject {
     @Published var preferences = Preferences()
     @Published var jobs: [DownloadJob] = []
     @Published var libraries: [String: Library] = [:]
-    @Published var account = "" { didSet { if oldValue != account { pendingDislikedComics = [] } } }
+    @Published var account = "" {
+        didSet {
+            if oldValue != account {
+                pendingDislikedComics = []
+                continuedJobIDs.formIntersection(jobs.lazy.filter { $0.state == .paused || $0.state == .failed }.map(\.id))
+            }
+        }
+    }
     @Published var accounts: [String] = []
     @Published var recommendations: [Comic] = []
     // Keep feedback in the current feed until the next recommendation refresh.
@@ -190,7 +197,10 @@ final class AppStore: ObservableObject {
         }
     }
 
+    private var continuedJobIDs = Set<UUID>()
+
     private func belongsToQueue(_ job: DownloadJob) -> Bool {
+        if job.isInActiveBatch || continuedJobIDs.contains(job.id) { return true }
         if job.comic.source == platform && (account.isEmpty || job.owner == account) { return true }
         return job.authorQueueAccount == account && accountForComics(on: job.comic.source) == job.owner
     }
@@ -299,7 +309,7 @@ final class AppStore: ObservableObject {
         background.beginUserWork(); engine.pump()
     }
     func pauseAll() {
-        engine.pauseAll(ids: Set(jobs.filter { belongsToQueue($0) && ($0.state.isRunning || $0.resumeAutomatically == true) }.map(\.id)))
+        engine.pauseAll(ids: Set(jobs.filter(\.isInActiveBatch).map(\.id)))
     }
     func updateCacheSize() async { coverCacheBytes = await CoverCache.shared.size() }
     func clearCoverCache() async -> Bool {
@@ -367,7 +377,16 @@ final class AppStore: ObservableObject {
     func report(_ error: Error) { let text = Self.friendly(error); log(text); alert = text }
     func change(_ id: UUID, _ update: (inout DownloadJob) -> Void) {
         guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
-        update(&jobs[index]); scheduleProgressSave(); background.refresh()
+        let wasActive = jobs[index].isInActiveBatch
+        update(&jobs[index])
+        let job = jobs[index]
+        if job.state == .deleted {
+            continuedJobIDs.remove(id)
+        } else if wasActive && !job.isInActiveBatch && (job.owner != account || job.comic.source != platform) {
+            continuedJobIDs.insert(id)
+        }
+        scheduleProgressSave()
+        background.refresh()
     }
     private func scheduleProgressSave() {
         // A fixed window (not a resetting debounce) still checkpoints continuous downloads.

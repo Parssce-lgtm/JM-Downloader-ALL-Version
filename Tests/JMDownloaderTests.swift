@@ -55,10 +55,10 @@ final class JMDownloaderTests: XCTestCase {
         var preferences = Preferences(); preferences.domains = ""; preferences.imageDomain = ""; preferences.picaDomain = ""
         store.savePreferences(preferences)
         XCTAssertNil(store.alert)
-        XCTAssertEqual(store.preferences.effectivePicaDomain, "picaapi.picacomic.com")
+        XCTAssertEqual(store.preferences.effectivePicaDomain, Preferences.defaultPicaDomain)
         let jm = Comic(id: "123", title: "JM")
         let pica = Comic(id: "0123456789abcdef01234567", title: "Pica", platform: .picacg)
-        store.jobs = [DownloadJob(owner: "user", comic: jm), DownloadJob(owner: "picacg:user", comic: pica)]
+        store.jobs = [DownloadJob(owner: "user", comic: jm, state: .completed), DownloadJob(owner: "picacg:user", comic: pica, state: .completed)]
         XCTAssertEqual(store.visibleJobs.map(\.comic), [jm])
         store.switchPlatform(.picacg)
         XCTAssertEqual(store.visibleJobs.map(\.comic), [pica])

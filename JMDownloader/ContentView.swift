@@ -669,6 +669,10 @@ private struct LibraryModuleView: View {
                     Spacer(minLength: 0)
                     if mode == .none { taskButton(job) }
                 }
+                if job.owner != store.account || job.comic.source != store.platform {
+                    Text(job.comic.source.label + " · " + ComicPlatform.username(job.owner))
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
                 JobProgressBar(value: job.displayProgress, reversed: job.state == .exporting)
                     .accessibilityIdentifier("jobProgress-" + job.comic.id)
                 HStack {
