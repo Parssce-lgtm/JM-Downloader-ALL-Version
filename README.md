@@ -3,7 +3,7 @@
 JMComic / PicACG 漫画下载工具，iOS 与 Android 为独立原生应用，当前版本为 **[2.0.0 · 重大更新](https://github.com/Parssce-lgtm/JM-Downloader-ALL-Version/releases/tag/v2.0.0)**。源码采用 MIT License。
 
 - **iOS**：最低 iOS 16；SwiftUI 原生 Picker、分页、导航与按钮。iOS 16–18 使用传统界面，iOS 26 及以上由系统呈现液态玻璃。
-- **Android**：最低 Android 10（API 29），采用 Android 14 风格的 Jetpack Compose Material 3 界面。Android 12 及以上支持 Material You 动态配色，旧系统使用 Material 3 默认配色。
+- **Android 支持 Android 10（API 29）及以上版本。**
 - 两个平台均支持 JM/PicACG 登录、收藏、标签推荐、搜索、下载、图片解扰与 PDF 合成；账号、平台、收藏标签缓存和下载队列独立保存。
 
 ## 下载与安装
@@ -28,6 +28,10 @@ iOS 的 PDF 预览常驻顶部最左侧，Android 的 PDF 预览位于底部导�
 PDF 直接放入软件文件根目录，不需要新建文件夹。iOS：文件 App → 我的 iPhone → JM downloader；Android：应用外部文件根目录，具体路径在“缓存与下载目录”显示。新版 Android 可使用预览页“更多 → 导入 PDF”通过系统文件选择器复制到根目录。
 
 支持按下载时间、页数、文件大小排序，按漫画名、JM 号以及 `#完整标签` 搜索。外部导入 PDF 没有标签元数据时无法按标签搜索；应用导出的文件可关联已保存的漫画资料。阅读页面按需渲染。
+
+### Android 界面
+
+新版采用 Android 14 风格的 Material 3 界面，提供底部导航和分组设置。Android 12 及以上可启用 Material You 动态配色，Android 10 和 11 使用内置配色。
 
 ### 书库与数据管理
 
@@ -57,7 +61,7 @@ bash gradlew testDebugUnitTest lintRelease assembleRelease
 
 发布签名使用 `RELEASE_STORE_FILE`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS` 环境变量；仓库不包含私钥、证书密码或用户登录信息。没有签名配置时本地 Release 输出为未签名 APK。GitHub Actions 使用加密 Secrets 生成签名 APK。
 
-工作流 `Build iOS and Android` 包含下载码协议验证，以及 Android 10（API 29）和 Android 14（API 34）模拟器检查。运行 `bash gradlew -PlocalPreview=true :app:assembleRelease` 可使用调试签名构建独立包名的预览版。预览版可与正式版并存，数据相互隔离。
+工作流 `Build iOS and Android` 包含下载码协议验证，并选用 API 29 和 API 34 两台模拟器做回归测试。运行 `bash gradlew -PlocalPreview=true :app:assembleRelease` 可使用调试签名构建独立包名的预览版。预览版可与正式版并存，数据相互隔离。
 
 历史验证记录见 [1.8.0 构建与 Android 检查](https://github.com/Parssce-lgtm/JM-Downloader-ALL-Version/actions/runs/38808618062)。
 
