@@ -16,6 +16,16 @@
 			isa = PBXBuildFile;
 			fileRef = 110158753DEE68AFE509DBFD;
 		};
+		898FE0F06F246D492C5AF8BC = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/AppLanguage.swift;
+			sourceTree = "<group>";
+		};
+		301ED4F00C2367DBC02D3597 = {
+			isa = PBXBuildFile;
+			fileRef = 898FE0F06F246D492C5AF8BC;
+		};
 		55F99B8953F56495F87C6869 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -25,6 +35,16 @@
 		3B7F4F2EBF7563BD03D42F05 = {
 			isa = PBXBuildFile;
 			fileRef = 55F99B8953F56495F87C6869;
+		};
+		99B69AA979CFC4AF1BA9ED52 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/AuthorSubscription.swift;
+			sourceTree = "<group>";
+		};
+		563EE9C4A576B0E57BB01FD0 = {
+			isa = PBXBuildFile;
+			fileRef = 99B69AA979CFC4AF1BA9ED52;
 		};
 		DA4F94D9A76A5F043FD1BBF9 = {
 			isa = PBXFileReference;
@@ -36,6 +56,76 @@
 			isa = PBXBuildFile;
 			fileRef = DA4F94D9A76A5F043FD1BBF9;
 		};
+		2A013021BEB4D28FE1999D30 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/BlacklistComicsSection.swift;
+			sourceTree = "<group>";
+		};
+		59E32CC7F42F81E50D97747A = {
+			isa = PBXBuildFile;
+			fileRef = 2A013021BEB4D28FE1999D30;
+		};
+		30E0C24D1FBC0D687C1378DF = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/BookInsights.swift;
+			sourceTree = "<group>";
+		};
+		32B512B59E4FA4250DA6B999 = {
+			isa = PBXBuildFile;
+			fileRef = 30E0C24D1FBC0D687C1378DF;
+		};
+		499FD3FAE8E09BD072BA53F6 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/ComicAuthorView.swift;
+			sourceTree = "<group>";
+		};
+		FC0B7591D1D7B1053FB21999 = {
+			isa = PBXBuildFile;
+			fileRef = 499FD3FAE8E09BD072BA53F6;
+		};
+		2B6591223BB798E56BA045A5 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/ComicBlacklist.swift;
+			sourceTree = "<group>";
+		};
+		9F0EA25CE33C5BD8A7D1D34B = {
+			isa = PBXBuildFile;
+			fileRef = 2B6591223BB798E56BA045A5;
+		};
+		49EB3CB3516FB6FFD03E20B7 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/ComicCategoryCache.swift;
+			sourceTree = "<group>";
+		};
+		1F7CDD877BE9B15571887735 = {
+			isa = PBXBuildFile;
+			fileRef = 49EB3CB3516FB6FFD03E20B7;
+		};
+		8DA18A5922BDEF6B424C3C34 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/ComicDownloadCode.swift;
+			sourceTree = "<group>";
+		};
+		727B3844A75A075EC8C467FA = {
+			isa = PBXBuildFile;
+			fileRef = 8DA18A5922BDEF6B424C3C34;
+		};
+		81178BC4C704179A2BBD8F60 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/ComicSearchCache.swift;
+			sourceTree = "<group>";
+		};
+		EED461BA5BE46A5978A4A16E = {
+			isa = PBXBuildFile;
+			fileRef = 81178BC4C704179A2BBD8F60;
+		};
 		7ACA46F17D99F3F15039315A = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -45,6 +135,26 @@
 		9EAF4F8253E5D5A9E4414A77 = {
 			isa = PBXBuildFile;
 			fileRef = 7ACA46F17D99F3F15039315A;
+		};
+		E7C3A148F637F1844F688E82 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/ComicThumbnail.swift;
+			sourceTree = "<group>";
+		};
+		A0ADFF99AC5A4BB5F6A6B0E5 = {
+			isa = PBXBuildFile;
+			fileRef = E7C3A148F637F1844F688E82;
+		};
+		4DA4118E32B6B0EA427B0A4B = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/CompactDownloadCode.swift;
+			sourceTree = "<group>";
+		};
+		12A672E8E53E10119D749AFD = {
+			isa = PBXBuildFile;
+			fileRef = 4DA4118E32B6B0EA427B0A4B;
 		};
 		FD514F54DA5BC5136EA645FE = {
 			isa = PBXFileReference;
@@ -76,6 +186,26 @@
 			isa = PBXBuildFile;
 			fileRef = 3DFD120113DB97D88FEF8C0E;
 		};
+		B359475A8412FD9CAD47B452 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/DownloadActivityAttributes.swift;
+			sourceTree = "<group>";
+		};
+		FA091D2F548D755746032D27 = {
+			isa = PBXBuildFile;
+			fileRef = B359475A8412FD9CAD47B452;
+		};
+		8BF84964E1B7BB1CED80432C = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/DownloadActivityCoordinator.swift;
+			sourceTree = "<group>";
+		};
+		01DB80694A94F372DA366995 = {
+			isa = PBXBuildFile;
+			fileRef = 8BF84964E1B7BB1CED80432C;
+		};
 		DD60D823C0D9ED7DBA98A51E = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -85,6 +215,16 @@
 		9C4478C16253785935A06596 = {
 			isa = PBXBuildFile;
 			fileRef = DD60D823C0D9ED7DBA98A51E;
+		};
+		A0E34623E02C0ECD8389D349 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/DownloadCodeView.swift;
+			sourceTree = "<group>";
+		};
+		0903D610A2498C41A987EBEF = {
+			isa = PBXBuildFile;
+			fileRef = A0E34623E02C0ECD8389D349;
 		};
 		808AABB4F12BB6728AEC7CA2 = {
 			isa = PBXFileReference;
@@ -106,6 +246,26 @@
 			isa = PBXBuildFile;
 			fileRef = DBEAF30AA06445A447920E66;
 		};
+		E991BAC214126D8A97159330 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/DownloadQR.swift;
+			sourceTree = "<group>";
+		};
+		61EE14CADFAD4B57BDF71751 = {
+			isa = PBXBuildFile;
+			fileRef = E991BAC214126D8A97159330;
+		};
+		E5A30B6F59C9F09411B2C6D9 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/DownloadQueueTools.swift;
+			sourceTree = "<group>";
+		};
+		32D549CF77B70A51BFB92C88 = {
+			isa = PBXBuildFile;
+			fileRef = E5A30B6F59C9F09411B2C6D9;
+		};
 		7B9FFAFBE0975BA4F7F69154 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -115,6 +275,16 @@
 		B1D3F929770A2BE7EFBA970F = {
 			isa = PBXBuildFile;
 			fileRef = 7B9FFAFBE0975BA4F7F69154;
+		};
+		42A087BFD863FAF7F3C7E8FC = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/DownloadUsageSection.swift;
+			sourceTree = "<group>";
+		};
+		5461560F501CBEA19191B8E7 = {
+			isa = PBXBuildFile;
+			fileRef = 42A087BFD863FAF7F3C7E8FC;
 		};
 		AEDB0E5AA26C36F06608F3E9 = {
 			isa = PBXFileReference;
@@ -156,6 +326,16 @@
 			isa = PBXBuildFile;
 			fileRef = B2B37580DAF83770189FC1D6;
 		};
+		E62F6ED7EA8ED4C6D4B61701 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/LibraryComicFilter.swift;
+			sourceTree = "<group>";
+		};
+		59B0F9BA7FDA8F0499613674 = {
+			isa = PBXBuildFile;
+			fileRef = E62F6ED7EA8ED4C6D4B61701;
+		};
 		EF8B1193C4FF37254AFF6417 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -165,6 +345,46 @@
 		5527B16242D89C4A2487E1DC = {
 			isa = PBXBuildFile;
 			fileRef = EF8B1193C4FF37254AFF6417;
+		};
+		65B1CCB4AB22E0E3548D8F0E = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/LibrarySearchField.swift;
+			sourceTree = "<group>";
+		};
+		1FF57718F94F389A1A60C20F = {
+			isa = PBXBuildFile;
+			fileRef = 65B1CCB4AB22E0E3548D8F0E;
+		};
+		AE52C6034E1C0CD17A718FCB = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/LibraryTransfer.swift;
+			sourceTree = "<group>";
+		};
+		20E6EECD3760BDB993DF8361 = {
+			isa = PBXBuildFile;
+			fileRef = AE52C6034E1C0CD17A718FCB;
+		};
+		62EFBC2CBC5F28926E164D11 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/LibraryTranslations.swift;
+			sourceTree = "<group>";
+		};
+		8DFB717DDD512FEE5BA7C20C = {
+			isa = PBXBuildFile;
+			fileRef = 62EFBC2CBC5F28926E164D11;
+		};
+		648A937A11D4A0C8A0D0F8F2 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/LocalPDFLibraryState.swift;
+			sourceTree = "<group>";
+		};
+		501BF89C4B8B194F67D038F5 = {
+			isa = PBXBuildFile;
+			fileRef = 648A937A11D4A0C8A0D0F8F2;
 		};
 		144A73020966083443F8DB77 = {
 			isa = PBXFileReference;
@@ -176,6 +396,16 @@
 			isa = PBXBuildFile;
 			fileRef = 144A73020966083443F8DB77;
 		};
+		7F4351F9C0A69BA971A28355 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/MessageTranslations.swift;
+			sourceTree = "<group>";
+		};
+		0D3A1A8E8FCD031522F54BC2 = {
+			isa = PBXBuildFile;
+			fileRef = 7F4351F9C0A69BA971A28355;
+		};
 		8FDE14F8C2A486D551410EB0 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -185,6 +415,16 @@
 		308F56AB77685418915DE102 = {
 			isa = PBXBuildFile;
 			fileRef = 8FDE14F8C2A486D551410EB0;
+		};
+		6D1896632F893C2C0E285227 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/NativeControls.swift;
+			sourceTree = "<group>";
+		};
+		F64BF360042363CB145198AB = {
+			isa = PBXBuildFile;
+			fileRef = 6D1896632F893C2C0E285227;
 		};
 		4F209D1498E716D5142100C3 = {
 			isa = PBXFileReference;
@@ -196,6 +436,26 @@
 			isa = PBXBuildFile;
 			fileRef = 4F209D1498E716D5142100C3;
 		};
+		B464C8BC27E592DCBDC57DCA = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/OnlineComicReader.swift;
+			sourceTree = "<group>";
+		};
+		4025DCA4967A07F9B8545D3A = {
+			isa = PBXBuildFile;
+			fileRef = B464C8BC27E592DCBDC57DCA;
+		};
+		BCCCF1A36ED1220CE859A493 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/PDFCategoryDisclosureStyle.swift;
+			sourceTree = "<group>";
+		};
+		912A8B72246FC456054F4B20 = {
+			isa = PBXBuildFile;
+			fileRef = BCCCF1A36ED1220CE859A493;
+		};
 		5134C1A3EDA7D600F619D31A = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -205,6 +465,46 @@
 		FE0FBDA04642E82E4E581B34 = {
 			isa = PBXBuildFile;
 			fileRef = 5134C1A3EDA7D600F619D31A;
+		};
+		5B0C67A28CF7AFF5560CBB77 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/PDFPageLayout.swift;
+			sourceTree = "<group>";
+		};
+		5835A6BEC02A03DD8DD61D5E = {
+			isa = PBXBuildFile;
+			fileRef = 5B0C67A28CF7AFF5560CBB77;
+		};
+		851B97108E222A89653BB77C = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/PDFReadingStore.swift;
+			sourceTree = "<group>";
+		};
+		EC84AC37936F2FCB0E593D52 = {
+			isa = PBXBuildFile;
+			fileRef = 851B97108E222A89653BB77C;
+		};
+		38F0249DE08D864841BDBA4F = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/PDFReadingViews.swift;
+			sourceTree = "<group>";
+		};
+		916874CB1ABE175DE8D36700 = {
+			isa = PBXBuildFile;
+			fileRef = 38F0249DE08D864841BDBA4F;
+		};
+		08837622C3C59A92A55CC99A = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/PDFShareSheet.swift;
+			sourceTree = "<group>";
+		};
+		B86DF887309CA5880EEF20E3 = {
+			isa = PBXBuildFile;
+			fileRef = 08837622C3C59A92A55CC99A;
 		};
 		6E16014056E234694026D02F = {
 			isa = PBXFileReference;
@@ -216,6 +516,46 @@
 			isa = PBXBuildFile;
 			fileRef = 6E16014056E234694026D02F;
 		};
+		73E8B39B64C6DF1347ECFC76 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/PrivacyCenter.swift;
+			sourceTree = "<group>";
+		};
+		66ACF9DC0A4266B74DC08082 = {
+			isa = PBXBuildFile;
+			fileRef = 73E8B39B64C6DF1347ECFC76;
+		};
+		CFE5C657146B680850F16280 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/ReaderChrome.swift;
+			sourceTree = "<group>";
+		};
+		9B960D41FE2F3FD67999B30B = {
+			isa = PBXBuildFile;
+			fileRef = CFE5C657146B680850F16280;
+		};
+		6AB9D4A4B383E3BF502351BB = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/ReaderOptions.swift;
+			sourceTree = "<group>";
+		};
+		F39369B23E3FDA00B045E35A = {
+			isa = PBXBuildFile;
+			fileRef = 6AB9D4A4B383E3BF502351BB;
+		};
+		101FC068732E67D87A826D97 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/ReaderRoutes.swift;
+			sourceTree = "<group>";
+		};
+		59FFE2860EB87B809FDF291F = {
+			isa = PBXBuildFile;
+			fileRef = 101FC068732E67D87A826D97;
+		};
 		08F0036AB5B66B3CD4692451 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -225,6 +565,26 @@
 		C6AD71BA983742CC1E1EDECA = {
 			isa = PBXBuildFile;
 			fileRef = 08F0036AB5B66B3CD4692451;
+		};
+		33B6ED243625CB17E95F29DC = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/SearchActivityView.swift;
+			sourceTree = "<group>";
+		};
+		1B8DF3920CC9CD3ED5FBBBF8 = {
+			isa = PBXBuildFile;
+			fileRef = 33B6ED243625CB17E95F29DC;
+		};
+		D79C33E13A9C9BEA4FA2112E = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/SearchCacheSection.swift;
+			sourceTree = "<group>";
+		};
+		4D5CDBE3B9261D636F9C01D8 = {
+			isa = PBXBuildFile;
+			fileRef = D79C33E13A9C9BEA4FA2112E;
 		};
 		3B61EC68470839F3C64219C1 = {
 			isa = PBXFileReference;
@@ -246,6 +606,16 @@
 			isa = PBXBuildFile;
 			fileRef = ADF949128FE68E3038D2AC93;
 		};
+		585B9D86086014F3AFE038DA = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/SettingsTranslations.swift;
+			sourceTree = "<group>";
+		};
+		8EE3459F03E1BE4AAC99F5FA = {
+			isa = PBXBuildFile;
+			fileRef = 585B9D86086014F3AFE038DA;
+		};
 		332BB308451D781EC6FBD752 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -255,6 +625,16 @@
 		9C4734BCB12A025D0C0138EB = {
 			isa = PBXBuildFile;
 			fileRef = 332BB308451D781EC6FBD752;
+		};
+		4EF4EEBDCD6E2CA08482A1E1 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/ShelfTools.swift;
+			sourceTree = "<group>";
+		};
+		7682E5D7BB7499C1680AC591 = {
+			isa = PBXBuildFile;
+			fileRef = 4EF4EEBDCD6E2CA08482A1E1;
 		};
 		C7BA53C5B128623E9214B741 = {
 			isa = PBXFileReference;
@@ -309,7 +689,7 @@
 		CE8A5C22FFF44D7AFBF62D29 = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (989F23C005CF3D74E151C7C8, 3B7F4F2EBF7563BD03D42F05, 147F6F8E8366B1C7371312B4, 9EAF4F8253E5D5A9E4414A77, 7B7A05B7B8F32A4B2A9A31CC, FBE2B6DF6A640D5C032AE2A6, 9303A4DB2C878E1679C1E532, 9C4478C16253785935A06596, F886D950D71F060E2010F683, 3AB8ACD6B9A7E54A5733961D, B1D3F929770A2BE7EFBA970F, A58280FD664BED759D336F39, 1D20A12D73496F41AAEA4ADE, 27F00926F5DDF216583B41E9, DCBE6CE1A7E901141DF9BAF8, 5527B16242D89C4A2487E1DC, 44DA210812668196B02503D5, 308F56AB77685418915DE102, 208D05661CD0433CE479A7CB, FE0FBDA04642E82E4E581B34, D8CEE9C6B5EB379765094006, C6AD71BA983742CC1E1EDECA, 16E3C2483D6CD800E9D99F2A, 4E8DC2F79EAAC91D9C4A707A, 9C4734BCB12A025D0C0138EB, AE2849F799CA57B856661FC5, D8CBEB5C530A6213F630CE81, 6BFD32E902723CD487723DED,);
+			files = (989F23C005CF3D74E151C7C8, 301ED4F00C2367DBC02D3597, 3B7F4F2EBF7563BD03D42F05, 563EE9C4A576B0E57BB01FD0, 147F6F8E8366B1C7371312B4, 59E32CC7F42F81E50D97747A, 32B512B59E4FA4250DA6B999, FC0B7591D1D7B1053FB21999, 9F0EA25CE33C5BD8A7D1D34B, 1F7CDD877BE9B15571887735, 727B3844A75A075EC8C467FA, EED461BA5BE46A5978A4A16E, 9EAF4F8253E5D5A9E4414A77, A0ADFF99AC5A4BB5F6A6B0E5, 12A672E8E53E10119D749AFD, 7B7A05B7B8F32A4B2A9A31CC, FBE2B6DF6A640D5C032AE2A6, 9303A4DB2C878E1679C1E532, FA091D2F548D755746032D27, 01DB80694A94F372DA366995, 9C4478C16253785935A06596, 0903D610A2498C41A987EBEF, F886D950D71F060E2010F683, 3AB8ACD6B9A7E54A5733961D, 61EE14CADFAD4B57BDF71751, 32D549CF77B70A51BFB92C88, B1D3F929770A2BE7EFBA970F, 5461560F501CBEA19191B8E7, A58280FD664BED759D336F39, 1D20A12D73496F41AAEA4ADE, 27F00926F5DDF216583B41E9, DCBE6CE1A7E901141DF9BAF8, 59B0F9BA7FDA8F0499613674, 5527B16242D89C4A2487E1DC, 1FF57718F94F389A1A60C20F, 20E6EECD3760BDB993DF8361, 8DFB717DDD512FEE5BA7C20C, 501BF89C4B8B194F67D038F5, 44DA210812668196B02503D5, 0D3A1A8E8FCD031522F54BC2, 308F56AB77685418915DE102, F64BF360042363CB145198AB, 208D05661CD0433CE479A7CB, 4025DCA4967A07F9B8545D3A, 912A8B72246FC456054F4B20, FE0FBDA04642E82E4E581B34, 5835A6BEC02A03DD8DD61D5E, EC84AC37936F2FCB0E593D52, 916874CB1ABE175DE8D36700, B86DF887309CA5880EEF20E3, D8CEE9C6B5EB379765094006, 66ACF9DC0A4266B74DC08082, 9B960D41FE2F3FD67999B30B, F39369B23E3FDA00B045E35A, 59FFE2860EB87B809FDF291F, C6AD71BA983742CC1E1EDECA, 1B8DF3920CC9CD3ED5FBBBF8, 4D5CDBE3B9261D636F9C01D8, 16E3C2483D6CD800E9D99F2A, 4E8DC2F79EAAC91D9C4A707A, 8EE3459F03E1BE4AAC99F5FA, 9C4734BCB12A025D0C0138EB, 7682E5D7BB7499C1680AC591, AE2849F799CA57B856661FC5, D8CBEB5C530A6213F630CE81, 6BFD32E902723CD487723DED,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		7D94B802A24925F00F4B7AD8 = {
@@ -337,16 +717,17 @@
 				SWIFT_VERSION = 5.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
-				MARKETING_VERSION = 1.8.0;
-				CURRENT_PROJECT_VERSION = 25;
+				MARKETING_VERSION = 2.0.0;
+				CURRENT_PROJECT_VERSION = 2.0.0;
 				SWIFT_STRICT_CONCURRENCY = targeted;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = app.jmdownloader.jmdownloader;
+				CODE_SIGN_ENTITLEMENTS = JMDownloader/AppGroup.entitlements;
 				INFOPLIST_FILE = JMDownloader/Info.plist;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = (IconBlue, IconMono, IconPink, IconGreen,);
@@ -364,16 +745,17 @@
 				SWIFT_VERSION = 5.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
-				MARKETING_VERSION = 1.8.0;
-				CURRENT_PROJECT_VERSION = 25;
+				MARKETING_VERSION = 2.0.0;
+				CURRENT_PROJECT_VERSION = 2.0.0;
 				SWIFT_STRICT_CONCURRENCY = targeted;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = app.jmdownloader.jmdownloader;
+				CODE_SIGN_ENTITLEMENTS = JMDownloader/AppGroup.entitlements;
 				INFOPLIST_FILE = JMDownloader/Info.plist;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = (IconBlue, IconMono, IconPink, IconGreen,);
@@ -395,15 +777,35 @@
 			productType = "com.apple.product-type.application";
 			productReference = C21BF66B482AA5BD4BA2B553;
 			buildConfigurationList = 5D6966DA49C6E6FF6468B58B;
-			buildPhases = (CE8A5C22FFF44D7AFBF62D29, 7D94B802A24925F00F4B7AD8, EE916712BC9CF6E550361C6E,);
+			buildPhases = (CE8A5C22FFF44D7AFBF62D29, 7D94B802A24925F00F4B7AD8, EE916712BC9CF6E550361C6E, 8DF3D1E5D29B9189F8CE26E4,);
 			buildRules = ();
-			dependencies = ();
+			dependencies = (A0EF67B7408074F39AF18BA8, 9EA6B899E1EB3E437BC5E58A,);
 		};
 		CEE14E71159D1033EFD7441F = {
 			isa = PBXGroup;
 			name = JMDownloader;
-			children = (110158753DEE68AFE509DBFD, 55F99B8953F56495F87C6869, DA4F94D9A76A5F043FD1BBF9, 7ACA46F17D99F3F15039315A, FD514F54DA5BC5136EA645FE, F7499FB7CA80951141CADF12, 3DFD120113DB97D88FEF8C0E, DD60D823C0D9ED7DBA98A51E, 808AABB4F12BB6728AEC7CA2, DBEAF30AA06445A447920E66, 7B9FFAFBE0975BA4F7F69154, AEDB0E5AA26C36F06608F3E9, C937ACBC751EF7DC708E794A, 00F19FBB4AE920D7041D668C, B2B37580DAF83770189FC1D6, EF8B1193C4FF37254AFF6417, 144A73020966083443F8DB77, 8FDE14F8C2A486D551410EB0, 4F209D1498E716D5142100C3, 5134C1A3EDA7D600F619D31A, 6E16014056E234694026D02F, 08F0036AB5B66B3CD4692451, 3B61EC68470839F3C64219C1, ADF949128FE68E3038D2AC93, 332BB308451D781EC6FBD752, C7BA53C5B128623E9214B741, E37AF3F08F7393A6B90D962E, 5814C0FF0DDB34B58CB1375B, 3494FADA2E0FCBB88C823CDB, 8D52CB676D5A996AE1197F0D,);
+			children = (110158753DEE68AFE509DBFD, 898FE0F06F246D492C5AF8BC, 55F99B8953F56495F87C6869, 99B69AA979CFC4AF1BA9ED52, DA4F94D9A76A5F043FD1BBF9, 2A013021BEB4D28FE1999D30, 30E0C24D1FBC0D687C1378DF, 499FD3FAE8E09BD072BA53F6, 2B6591223BB798E56BA045A5, 49EB3CB3516FB6FFD03E20B7, 8DA18A5922BDEF6B424C3C34, 81178BC4C704179A2BBD8F60, 7ACA46F17D99F3F15039315A, E7C3A148F637F1844F688E82, 4DA4118E32B6B0EA427B0A4B, FD514F54DA5BC5136EA645FE, F7499FB7CA80951141CADF12, 3DFD120113DB97D88FEF8C0E, B359475A8412FD9CAD47B452, 8BF84964E1B7BB1CED80432C, DD60D823C0D9ED7DBA98A51E, A0E34623E02C0ECD8389D349, 808AABB4F12BB6728AEC7CA2, DBEAF30AA06445A447920E66, E991BAC214126D8A97159330, E5A30B6F59C9F09411B2C6D9, 7B9FFAFBE0975BA4F7F69154, 42A087BFD863FAF7F3C7E8FC, AEDB0E5AA26C36F06608F3E9, C937ACBC751EF7DC708E794A, 00F19FBB4AE920D7041D668C, B2B37580DAF83770189FC1D6, E62F6ED7EA8ED4C6D4B61701, EF8B1193C4FF37254AFF6417, 65B1CCB4AB22E0E3548D8F0E, AE52C6034E1C0CD17A718FCB, 62EFBC2CBC5F28926E164D11, 648A937A11D4A0C8A0D0F8F2, 144A73020966083443F8DB77, 7F4351F9C0A69BA971A28355, 8FDE14F8C2A486D551410EB0, 6D1896632F893C2C0E285227, 4F209D1498E716D5142100C3, B464C8BC27E592DCBDC57DCA, BCCCF1A36ED1220CE859A493, 5134C1A3EDA7D600F619D31A, 5B0C67A28CF7AFF5560CBB77, 851B97108E222A89653BB77C, 38F0249DE08D864841BDBA4F, 08837622C3C59A92A55CC99A, 6E16014056E234694026D02F, 73E8B39B64C6DF1347ECFC76, CFE5C657146B680850F16280, 6AB9D4A4B383E3BF502351BB, 101FC068732E67D87A826D97, 08F0036AB5B66B3CD4692451, 33B6ED243625CB17E95F29DC, D79C33E13A9C9BEA4FA2112E, 3B61EC68470839F3C64219C1, ADF949128FE68E3038D2AC93, 585B9D86086014F3AFE038DA, 332BB308451D781EC6FBD752, 4EF4EEBDCD6E2CA08482A1E1, C7BA53C5B128623E9214B741, E37AF3F08F7393A6B90D962E, 5814C0FF0DDB34B58CB1375B, 3494FADA2E0FCBB88C823CDB, 8D52CB676D5A996AE1197F0D,);
 			sourceTree = "<group>";
+		};
+		C15EAC104D0CF5C4187F92FB = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Tests/ComicBlacklistTests.swift;
+			sourceTree = "<group>";
+		};
+		7EFD5EB87AA50E17A4F747E8 = {
+			isa = PBXBuildFile;
+			fileRef = C15EAC104D0CF5C4187F92FB;
+		};
+		80DB2BA4670A699CA10B2EB3 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Tests/ComicSearchCacheTests.swift;
+			sourceTree = "<group>";
+		};
+		10FAEDA2CFB9D22C2C09E2EB = {
+			isa = PBXBuildFile;
+			fileRef = 80DB2BA4670A699CA10B2EB3;
 		};
 		FA8FD8BBB1CFC8F5C306A51B = {
 			isa = PBXFileReference;
@@ -415,6 +817,16 @@
 			isa = PBXBuildFile;
 			fileRef = FA8FD8BBB1CFC8F5C306A51B;
 		};
+		6EBCF15DA84F379572AA2364 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Tests/CoverThumbnailTests.swift;
+			sourceTree = "<group>";
+		};
+		94F0DD5CA5C30BEC0399F14F = {
+			isa = PBXBuildFile;
+			fileRef = 6EBCF15DA84F379572AA2364;
+		};
 		4FDBBEDBD34BC0F35B2A00CE = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -424,6 +836,16 @@
 		D46E32D323E8A478494C97F0 = {
 			isa = PBXBuildFile;
 			fileRef = 4FDBBEDBD34BC0F35B2A00CE;
+		};
+		A2BA5864065E95F10F1480B4 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Tests/DownloadCodeTests.swift;
+			sourceTree = "<group>";
+		};
+		2C1BAB3E614A2A2EB7FDD537 = {
+			isa = PBXBuildFile;
+			fileRef = A2BA5864065E95F10F1480B4;
 		};
 		FA71F23A0EE63F8AF07481F2 = {
 			isa = PBXFileReference;
@@ -445,6 +867,16 @@
 			isa = PBXBuildFile;
 			fileRef = D83BFC1CEECD04AA2760FE43;
 		};
+		8454E6FF433894165322E432 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Tests/LibraryComicFilterTests.swift;
+			sourceTree = "<group>";
+		};
+		60BC5B48A15E5FFBD95C738B = {
+			isa = PBXBuildFile;
+			fileRef = 8454E6FF433894165322E432;
+		};
 		CB934274297F8BC0E5BC766F = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -465,6 +897,26 @@
 			isa = PBXBuildFile;
 			fileRef = B32CC4D115B25922F620098B;
 		};
+		41A5736B59E27C1D6BB8B5AC = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Tests/LibraryUpgradeTests.swift;
+			sourceTree = "<group>";
+		};
+		6DAED0A50E3ECB2E195D23D4 = {
+			isa = PBXBuildFile;
+			fileRef = 41A5736B59E27C1D6BB8B5AC;
+		};
+		68B2031983A2EDF2CE808335 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Tests/LocalPDFLibraryTests.swift;
+			sourceTree = "<group>";
+		};
+		4C83E137E5D30D55D8167D67 = {
+			isa = PBXBuildFile;
+			fileRef = 68B2031983A2EDF2CE808335;
+		};
 		868DF3DE5E42BF91BDAF041B = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -474,6 +926,26 @@
 		AFAA2E275A808EC8B8281CF0 = {
 			isa = PBXBuildFile;
 			fileRef = 868DF3DE5E42BF91BDAF041B;
+		};
+		F6E7527CBB9D0003AAF05EDA = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Tests/PDFPageLayoutTests.swift;
+			sourceTree = "<group>";
+		};
+		045A7843B3E95E5D9F5597DA = {
+			isa = PBXBuildFile;
+			fileRef = F6E7527CBB9D0003AAF05EDA;
+		};
+		0BE78736FEECA97E154261E4 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Tests/PDFReadingTests.swift;
+			sourceTree = "<group>";
+		};
+		C6F163DBF3560D9D719D84A5 = {
+			isa = PBXBuildFile;
+			fileRef = 0BE78736FEECA97E154261E4;
 		};
 		CC9B0DA49444410FC3A24A1F = {
 			isa = PBXFileReference;
@@ -515,6 +987,16 @@
 			isa = PBXBuildFile;
 			fileRef = 8E40ABE4206190734CE0AB42;
 		};
+		3FECEA0179CBCDB5031661EA = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Tests/StartupLibraryTests.swift;
+			sourceTree = "<group>";
+		};
+		4A0574AEC91A4D0F11C868D5 = {
+			isa = PBXBuildFile;
+			fileRef = 3FECEA0179CBCDB5031661EA;
+		};
 		E3B30EB201513498E38627D3 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -535,10 +1017,20 @@
 			isa = PBXBuildFile;
 			fileRef = C8BED1CC1C182F0B4D493FDE;
 		};
+		C469AB6488338CF2E4A25182 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			path = android/app/src/test/resources/DownloadCodeVectors.json;
+			sourceTree = "<group>";
+		};
+		ECD5CC2E66C851B70464A63E = {
+			isa = PBXBuildFile;
+			fileRef = C469AB6488338CF2E4A25182;
+		};
 		7693326FECCFEB9A1A5DB304 = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (31ABFBD9E49074E8AE7F630A, D46E32D323E8A478494C97F0, EA34A373248DD6FFCD89759D, DA0EA5609D4545D199A99C4A, 8F555CC9D15A22DF6542ACBE, AEC69028B0B1D3FF09390E80, AFAA2E275A808EC8B8281CF0, 0A768BDDDBA1D84565EC5FBD, 674FF27036AD5521E252654D, 318AAAD628AA857BC16F4771, A9858BA15A3FE075A3CB2753, 1A44E50ABEC7979817701778, 49044EFDBC214D7CE206E693,);
+			files = (7EFD5EB87AA50E17A4F747E8, 10FAEDA2CFB9D22C2C09E2EB, 31ABFBD9E49074E8AE7F630A, 94F0DD5CA5C30BEC0399F14F, D46E32D323E8A478494C97F0, 2C1BAB3E614A2A2EB7FDD537, EA34A373248DD6FFCD89759D, DA0EA5609D4545D199A99C4A, 60BC5B48A15E5FFBD95C738B, 8F555CC9D15A22DF6542ACBE, AEC69028B0B1D3FF09390E80, 6DAED0A50E3ECB2E195D23D4, 4C83E137E5D30D55D8167D67, AFAA2E275A808EC8B8281CF0, 045A7843B3E95E5D9F5597DA, C6F163DBF3560D9D719D84A5, 0A768BDDDBA1D84565EC5FBD, 674FF27036AD5521E252654D, 318AAAD628AA857BC16F4771, A9858BA15A3FE075A3CB2753, 4A0574AEC91A4D0F11C868D5, 1A44E50ABEC7979817701778, 49044EFDBC214D7CE206E693,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		F9ECF6195DD1959493079DF6 = {
@@ -550,7 +1042,7 @@
 		24C0B1BF2A525676610896A8 = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = ();
+			files = (ECD5CC2E66C851B70464A63E,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		54C1B201B14C348EA242F489 = {
@@ -578,12 +1070,12 @@
 				SWIFT_VERSION = 5.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.8.0;
-				CURRENT_PROJECT_VERSION = 25;
+				MARKETING_VERSION = 2.0.0;
+				CURRENT_PROJECT_VERSION = 2.0.0;
 				SWIFT_STRICT_CONCURRENCY = targeted;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -602,12 +1094,12 @@
 				SWIFT_VERSION = 5.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.8.0;
-				CURRENT_PROJECT_VERSION = 25;
+				MARKETING_VERSION = 2.0.0;
+				CURRENT_PROJECT_VERSION = 2.0.0;
 				SWIFT_STRICT_CONCURRENCY = targeted;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -637,8 +1129,28 @@
 		D3BE92388CBFABCA09EF8146 = {
 			isa = PBXGroup;
 			name = JMDownloaderTests;
-			children = (FA8FD8BBB1CFC8F5C306A51B, 4FDBBEDBD34BC0F35B2A00CE, FA71F23A0EE63F8AF07481F2, D83BFC1CEECD04AA2760FE43, CB934274297F8BC0E5BC766F, B32CC4D115B25922F620098B, 868DF3DE5E42BF91BDAF041B, CC9B0DA49444410FC3A24A1F, 09ADE6A53BCFE92B906E7E9C, 9FE1E583B76E1914E6B6770A, 8E40ABE4206190734CE0AB42, E3B30EB201513498E38627D3, C8BED1CC1C182F0B4D493FDE,);
+			children = (C15EAC104D0CF5C4187F92FB, 80DB2BA4670A699CA10B2EB3, FA8FD8BBB1CFC8F5C306A51B, 6EBCF15DA84F379572AA2364, 4FDBBEDBD34BC0F35B2A00CE, A2BA5864065E95F10F1480B4, FA71F23A0EE63F8AF07481F2, D83BFC1CEECD04AA2760FE43, 8454E6FF433894165322E432, CB934274297F8BC0E5BC766F, B32CC4D115B25922F620098B, 41A5736B59E27C1D6BB8B5AC, 68B2031983A2EDF2CE808335, 868DF3DE5E42BF91BDAF041B, F6E7527CBB9D0003AAF05EDA, 0BE78736FEECA97E154261E4, CC9B0DA49444410FC3A24A1F, 09ADE6A53BCFE92B906E7E9C, 9FE1E583B76E1914E6B6770A, 8E40ABE4206190734CE0AB42, 3FECEA0179CBCDB5031661EA, E3B30EB201513498E38627D3, C8BED1CC1C182F0B4D493FDE, C469AB6488338CF2E4A25182,);
 			sourceTree = "<group>";
+		};
+		2352FA39A56E4ECA7B1A2379 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = UITests/AppearanceLibraryTests.swift;
+			sourceTree = "<group>";
+		};
+		C82F6A5121D24A9ADF98BA64 = {
+			isa = PBXBuildFile;
+			fileRef = 2352FA39A56E4ECA7B1A2379;
+		};
+		7ABD22D3F73B1C1A47E4792F = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = UITests/BlacklistSearchUITests.swift;
+			sourceTree = "<group>";
+		};
+		D5600F616DFFE68B90240C12 = {
+			isa = PBXBuildFile;
+			fileRef = 7ABD22D3F73B1C1A47E4792F;
 		};
 		4A87B4B3E8C9874A0AB80581 = {
 			isa = PBXFileReference;
@@ -650,6 +1162,16 @@
 			isa = PBXBuildFile;
 			fileRef = 4A87B4B3E8C9874A0AB80581;
 		};
+		B846B6A3095BC6DEB6378617 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = UITests/DeveloperPreviewTests.swift;
+			sourceTree = "<group>";
+		};
+		8EB27C441C3395DABDE56EE9 = {
+			isa = PBXBuildFile;
+			fileRef = B846B6A3095BC6DEB6378617;
+		};
 		B42825FED290982136767DDC = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -660,10 +1182,60 @@
 			isa = PBXBuildFile;
 			fileRef = B42825FED290982136767DDC;
 		};
+		451AB41B1108316225CAA1AC = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = UITests/NativeControlsPDFTests.swift;
+			sourceTree = "<group>";
+		};
+		958A5B08998C5844C2FC5764 = {
+			isa = PBXBuildFile;
+			fileRef = 451AB41B1108316225CAA1AC;
+		};
+		BFB3FBB6921CD0B3C8684513 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = UITests/PDFCategoryAnimationTests.swift;
+			sourceTree = "<group>";
+		};
+		6B073D13DE5A9C53CA605555 = {
+			isa = PBXBuildFile;
+			fileRef = BFB3FBB6921CD0B3C8684513;
+		};
+		AE872B3C7FDD16B244AF6764 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = UITests/PDFLibraryMenuTests.swift;
+			sourceTree = "<group>";
+		};
+		4BF1C86A5F77B64F1CA18223 = {
+			isa = PBXBuildFile;
+			fileRef = AE872B3C7FDD16B244AF6764;
+		};
+		5F58299A1A34079D8D1E9BBC = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = UITests/PDFReadingUITests.swift;
+			sourceTree = "<group>";
+		};
+		70846FB32B06DB2D1EEC41B3 = {
+			isa = PBXBuildFile;
+			fileRef = 5F58299A1A34079D8D1E9BBC;
+		};
+		B39894C60DA6E6F06BC319FE = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = UITests/SearchCacheUITests.swift;
+			sourceTree = "<group>";
+		};
+		96526164419C774379231B39 = {
+			isa = PBXBuildFile;
+			fileRef = B39894C60DA6E6F06BC319FE;
+		};
 		D8A32A9DB9C2B308D8CF1062 = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (DDB1FF73993010130EC89079, 19816E8CF2A4C367CBD47D64,);
+			files = (C82F6A5121D24A9ADF98BA64, D5600F616DFFE68B90240C12, DDB1FF73993010130EC89079, 8EB27C441C3395DABDE56EE9, 19816E8CF2A4C367CBD47D64, 958A5B08998C5844C2FC5764, 6B073D13DE5A9C53CA605555, 4BF1C86A5F77B64F1CA18223, 70846FB32B06DB2D1EEC41B3, 96526164419C774379231B39,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		4733CE366E0C47E7BB7D3291 = {
@@ -703,12 +1275,12 @@
 				SWIFT_VERSION = 5.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.8.0;
-				CURRENT_PROJECT_VERSION = 25;
+				MARKETING_VERSION = 2.0.0;
+				CURRENT_PROJECT_VERSION = 2.0.0;
 				SWIFT_STRICT_CONCURRENCY = targeted;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -726,12 +1298,12 @@
 				SWIFT_VERSION = 5.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.8.0;
-				CURRENT_PROJECT_VERSION = 25;
+				MARKETING_VERSION = 2.0.0;
+				CURRENT_PROJECT_VERSION = 2.0.0;
 				SWIFT_STRICT_CONCURRENCY = targeted;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -760,18 +1332,266 @@
 		ACA90F8FA805C352A2A8110A = {
 			isa = PBXGroup;
 			name = JMDownloaderUITests;
-			children = (4A87B4B3E8C9874A0AB80581, B42825FED290982136767DDC,);
+			children = (2352FA39A56E4ECA7B1A2379, 7ABD22D3F73B1C1A47E4792F, 4A87B4B3E8C9874A0AB80581, B846B6A3095BC6DEB6378617, B42825FED290982136767DDC, 451AB41B1108316225CAA1AC, BFB3FBB6921CD0B3C8684513, AE872B3C7FDD16B244AF6764, 5F58299A1A34079D8D1E9BBC, B39894C60DA6E6F06BC319FE,);
+			sourceTree = "<group>";
+		};
+		7A957F033DDBC6D3EE3E33B9 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/LiveWidget/DownloadIsland.swift;
+			sourceTree = "<group>";
+		};
+		4B459E4BA8E3C350356B1992 = {
+			isa = PBXBuildFile;
+			fileRef = B359475A8412FD9CAD47B452;
+		};
+		A7A904602094A38A0B9844BC = {
+			isa = PBXBuildFile;
+			fileRef = 7A957F033DDBC6D3EE3E33B9;
+		};
+		8191EC80F3EC7A6480B513A9 = {
+			isa = PBXBuildFile;
+			fileRef = 101FC068732E67D87A826D97;
+		};
+		55293DC01C7174AA05BDACE1 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (4B459E4BA8E3C350356B1992, A7A904602094A38A0B9844BC, 8191EC80F3EC7A6480B513A9,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		845D102A22FB1D9DECFD3E2A = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			path = DownloadIsland.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		0E94EA76C8BEE36F4B252E3D = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				SWIFT_VERSION = 5.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				MARKETING_VERSION = 2.0.0;
+				CURRENT_PROJECT_VERSION = 2.0.0;
+				SWIFT_STRICT_CONCURRENCY = targeted;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG IS_WIDGET";
+				PRODUCT_NAME = DownloadIsland;
+				PRODUCT_BUNDLE_IDENTIFIER = app.jmdownloader.jmdownloader.island;
+				INFOPLIST_FILE = JMDownloader/LiveWidget/Info.plist;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks",);
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				ENABLE_TESTABILITY = YES;
+			};
+		};
+		D43E6D669A09CA313789AE8D = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				SWIFT_VERSION = 5.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				MARKETING_VERSION = 2.0.0;
+				CURRENT_PROJECT_VERSION = 2.0.0;
+				SWIFT_STRICT_CONCURRENCY = targeted;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = IS_WIDGET;
+				PRODUCT_NAME = DownloadIsland;
+				PRODUCT_BUNDLE_IDENTIFIER = app.jmdownloader.jmdownloader.island;
+				INFOPLIST_FILE = JMDownloader/LiveWidget/Info.plist;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks",);
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+		};
+		B185A69D795E35A319C3B778 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (0E94EA76C8BEE36F4B252E3D, D43E6D669A09CA313789AE8D,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1E9C2702648ACC470484D90F = {
+			isa = PBXNativeTarget;
+			name = DownloadIsland;
+			productName = DownloadIsland;
+			productType = "com.apple.product-type.app-extension";
+			productReference = 845D102A22FB1D9DECFD3E2A;
+			buildConfigurationList = B185A69D795E35A319C3B778;
+			buildPhases = (55293DC01C7174AA05BDACE1,);
+			buildRules = ();
+			dependencies = ();
+		};
+		5DB0F7B92AA561AC51D57908 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0;
+			proxyType = 1;
+			remoteGlobalIDString = 1E9C2702648ACC470484D90F;
+			remoteInfo = DownloadIsland;
+		};
+		A0EF67B7408074F39AF18BA8 = {
+			isa = PBXTargetDependency;
+			target = 1E9C2702648ACC470484D90F;
+			targetProxy = 5DB0F7B92AA561AC51D57908;
+		};
+		6F93762E12A215E587E46C81 = {
+			isa = PBXBuildFile;
+			fileRef = 845D102A22FB1D9DECFD3E2A;
+			settings = {
+				ATTRIBUTES = (RemoveHeadersOnCopy,);
+			};
+		};
+		8DF3D1E5D29B9189F8CE26E4 = {
+			isa = PBXCopyFilesBuildPhase;
+			name = "Embed App Extensions";
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			buildActionMask = 2147483647;
+			files = (6F93762E12A215E587E46C81, 9F94787C804B81796BEE43EE,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7DF0EC9065EA750B535215ED = {
+			isa = PBXGroup;
+			name = DownloadIsland;
+			children = (7A957F033DDBC6D3EE3E33B9,);
+			sourceTree = "<group>";
+		};
+		6BCFB1F9B69959A4F7BDEEA8 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JMDownloader/ShareExtension/ShareViewController.swift;
+			sourceTree = "<group>";
+		};
+		B6F4098957221A5B916F192A = {
+			isa = PBXBuildFile;
+			fileRef = 6BCFB1F9B69959A4F7BDEEA8;
+		};
+		8B013188F2FDC57EC7FEC552 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (B6F4098957221A5B916F192A,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0282854409C82DD99AC79A77 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			path = ShareDownloadCode.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		6F31036BC21A2BFF071954B5 = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				SWIFT_VERSION = 5.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				MARKETING_VERSION = 2.0.0;
+				CURRENT_PROJECT_VERSION = 2.0.0;
+				SWIFT_STRICT_CONCURRENCY = targeted;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				PRODUCT_NAME = ShareDownloadCode;
+				PRODUCT_BUNDLE_IDENTIFIER = app.jmdownloader.jmdownloader.share;
+				CODE_SIGN_ENTITLEMENTS = JMDownloader/AppGroup.entitlements;
+				INFOPLIST_FILE = JMDownloader/ShareExtension/Info.plist;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks",);
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				ENABLE_TESTABILITY = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+			};
+		};
+		8F0D89E42F7CA6C87E30BF6F = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				SWIFT_VERSION = 5.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				MARKETING_VERSION = 2.0.0;
+				CURRENT_PROJECT_VERSION = 2.0.0;
+				SWIFT_STRICT_CONCURRENCY = targeted;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				PRODUCT_NAME = ShareDownloadCode;
+				PRODUCT_BUNDLE_IDENTIFIER = app.jmdownloader.jmdownloader.share;
+				CODE_SIGN_ENTITLEMENTS = JMDownloader/AppGroup.entitlements;
+				INFOPLIST_FILE = JMDownloader/ShareExtension/Info.plist;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks",);
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+		};
+		E656E2F9D1A634E8E4C9D790 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (6F31036BC21A2BFF071954B5, 8F0D89E42F7CA6C87E30BF6F,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		244CA5C5442CE4AA43E12E14 = {
+			isa = PBXNativeTarget;
+			name = ShareDownloadCode;
+			productName = ShareDownloadCode;
+			productType = "com.apple.product-type.app-extension";
+			productReference = 0282854409C82DD99AC79A77;
+			buildConfigurationList = E656E2F9D1A634E8E4C9D790;
+			buildPhases = (8B013188F2FDC57EC7FEC552,);
+			buildRules = ();
+			dependencies = ();
+		};
+		2388B77DC33364C82DAAC813 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0;
+			proxyType = 1;
+			remoteGlobalIDString = 244CA5C5442CE4AA43E12E14;
+			remoteInfo = ShareDownloadCode;
+		};
+		9EA6B899E1EB3E437BC5E58A = {
+			isa = PBXTargetDependency;
+			target = 244CA5C5442CE4AA43E12E14;
+			targetProxy = 2388B77DC33364C82DAAC813;
+		};
+		9F94787C804B81796BEE43EE = {
+			isa = PBXBuildFile;
+			fileRef = 0282854409C82DD99AC79A77;
+			settings = {
+				ATTRIBUTES = (RemoveHeadersOnCopy,);
+			};
+		};
+		380CFF8B8DCFEFE1F3FC640D = {
+			isa = PBXGroup;
+			name = ShareDownloadCode;
+			children = (6BCFB1F9B69959A4F7BDEEA8,);
 			sourceTree = "<group>";
 		};
 		FBDC4F23F93125BBEEAE800C = {
 			isa = PBXGroup;
 			name = Products;
-			children = (C21BF66B482AA5BD4BA2B553, 54C1B201B14C348EA242F489, BAB331BEC1F318338A7DBF9C,);
+			children = (C21BF66B482AA5BD4BA2B553, 54C1B201B14C348EA242F489, BAB331BEC1F318338A7DBF9C, 845D102A22FB1D9DECFD3E2A, 0282854409C82DD99AC79A77,);
 			sourceTree = "<group>";
 		};
 		B28B7AF69320201D1CF206EB = {
 			isa = PBXGroup;
-			children = (CEE14E71159D1033EFD7441F, D3BE92388CBFABCA09EF8146, ACA90F8FA805C352A2A8110A, FBDC4F23F93125BBEEAE800C,);
+			children = (CEE14E71159D1033EFD7441F, D3BE92388CBFABCA09EF8146, ACA90F8FA805C352A2A8110A, 7DF0EC9065EA750B535215ED, 380CFF8B8DCFEFE1F3FC640D, FBDC4F23F93125BBEEAE800C,);
 			sourceTree = "<group>";
 		};
 		89E1FD6268CC0F221A2BE178 = {
@@ -810,7 +1630,7 @@
 			productRefGroup = FBDC4F23F93125BBEEAE800C;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (45BAEADA330D65E259746E8A, F0C8F7750F1FD000774ABA8A, 9C5AD10CC839937473251E1C,);
+			targets = (45BAEADA330D65E259746E8A, F0C8F7750F1FD000774ABA8A, 9C5AD10CC839937473251E1C, 1E9C2702648ACC470484D90F, 244CA5C5442CE4AA43E12E14,);
 		};
 	};
 	rootObject = 98F54143AB4E86B28C3AFEE0;

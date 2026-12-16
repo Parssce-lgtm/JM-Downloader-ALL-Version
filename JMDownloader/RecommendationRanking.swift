@@ -1,7 +1,7 @@
 import Foundation
 
 struct RecommendationDetailUnavailable: LocalizedError {
-    var errorDescription: String? { "漫画标签数据不完整，暂不参与推荐。" }
+    var errorDescription: String? { tr("漫画标签数据不完整，暂不参与推荐。") }
 }
 
 /// Search only retrieves candidates. Full album tags determine relevance.
@@ -15,8 +15,8 @@ enum RecommendationRanking {
         Set(comic.tags.map(normalized).filter { !$0.isEmpty && !generic.contains($0) })
     }
     static func blocked(_ comic: Comic, blacklist: [String]) -> Bool {
-        let tokens = blacklist.map(normalized).filter { !$0.isEmpty }
-        return comic.tags.contains { tag in tokens.contains { normalized(tag).contains($0) } }
+        let tokens = blacklist.map(ComicSearchQuery.normalizedTag).filter { !$0.isEmpty }
+        return comic.tags.contains { tag in tokens.contains { ComicSearchQuery.normalizedTag(tag).contains($0) } }
     }
     static func recommendations(
         from favorites: [Comic], blacklist: [String],

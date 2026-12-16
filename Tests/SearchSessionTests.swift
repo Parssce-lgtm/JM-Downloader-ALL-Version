@@ -29,6 +29,10 @@ final class SearchSessionTests: XCTestCase {
         XCTAssertEqual(ComicSearchQuery("剧情＋校园+剧情"), .tags(["剧情", "校园", "剧情"]))
         let comic = Comic(id: "1", title: "校园", tags: ["剧情", "校园扩展"])
         XCTAssertTrue(ComicSearchQuery.matchesText(comic, "校园"))
+        XCTAssertTrue(ComicSearchQuery.matchesTitle("別當歐尼醬了！（補檔）", "别当尼酱了补档"))
+        XCTAssertTrue(ComicSearchQuery.matchesTitle("Fate/Grand Order", "Fate Grand Orer"))
+        XCTAssertFalse(ComicSearchQuery.matchesTitle("Fate/Grand Order", "Grand Fate"))
+        XCTAssertTrue(ComicSearchQuery.titleTerms("别当尼酱了").contains("酱了"))
         XCTAssertFalse(ComicSearchQuery.hasTag(comic, "校园"))
     }
     func testMalformedMultipleTagsFailWithoutRequest() async throws {

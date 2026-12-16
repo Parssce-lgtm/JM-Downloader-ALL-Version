@@ -32,6 +32,10 @@ final class CompatibilityUITests: XCTestCase {
             XCTAssertLessThanOrEqual(card.frame.maxX, window.maxX)
             XCTAssertGreaterThanOrEqual(card.frame.height, 91.9)
             let notice = title == "下载任务" ? app.buttons["sharedNoticeCapsule"] : app.descendants(matching: .any)["sharedNoticeCapsule"].firstMatch
+            if title == "下载任务" {
+                XCTAssertFalse(notice.isHittable)
+                continue
+            }
             XCTAssertTrue(notice.waitForExistence(timeout: 5))
             let leading = notice.frame.minX - window.minX
             let trailing = window.maxX - notice.frame.maxX
@@ -44,13 +48,13 @@ final class CompatibilityUITests: XCTestCase {
         }
         app.buttons["settings"].tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
-        let version = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1.8.0 (Build 25)")).firstMatch
+        let version = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1.8.0 (Build 1.8.1)")).firstMatch
         for _ in 0..<3 where !version.exists { app.swipeUp() }
         XCTAssertTrue(version.waitForExistence(timeout: 5))
-        for _ in 0..<3 where !app.buttons["comicSettings"].isHittable { app.swipeDown() }
-        app.buttons["comicSettings"].tap()
-        XCTAssertTrue(app.navigationBars["已排除/隐藏"].waitForExistence(timeout: 5))
-        app.navigationBars["已排除/隐藏"].buttons.firstMatch.tap()
+        for _ in 0..<3 where !app.buttons["tagBlacklist"].isHittable { app.swipeDown() }
+        app.buttons["tagBlacklist"].tap()
+        XCTAssertTrue(app.navigationBars["黑名单"].waitForExistence(timeout: 5))
+        app.navigationBars["黑名单"].buttons.firstMatch.tap()
         app.buttons["完成"].tap()
         XCTAssertTrue(tabs.waitForExistence(timeout: 5))
     }
@@ -67,7 +71,10 @@ final class CompatibilityUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["主动搜索的 AI 漫画"].waitForExistence(timeout: 10))
         capture(app, "compatibility-search-keyboard-dismissed")
         app.buttons["exitComicSearch"].tap()
-        app.buttons["scrollToTop"].tap()
+        app.staticTexts["workspaceTitle"].press(forDuration: 0.7)
+        let scrollToTop = app.buttons["scrollToTop"]
+        XCTAssertTrue(scrollToTop.waitForExistence(timeout: 5))
+        scrollToTop.tap()
         XCTAssertTrue(app.buttons["settings"].isHittable)
     }
     @MainActor func testSearchSurvivesRefreshSwipesAndIndependentExactQueries() {
@@ -79,7 +86,10 @@ final class CompatibilityUITests: XCTestCase {
         tabs.buttons["漫画推荐"].tap()
         app.buttons["openComicSearch"].tap()
         app.textFields["comicSearchField"].typeText("AI绘图+剧情")
-        app.buttons["scrollToTop"].tap()
+        app.staticTexts["workspaceTitle"].press(forDuration: 0.7)
+        let scrollToTop = app.buttons["scrollToTop"]
+        XCTAssertTrue(scrollToTop.waitForExistence(timeout: 5))
+        scrollToTop.tap()
         XCTAssertTrue(app.buttons["submitComicSearch"].exists)
         app.buttons["submitComicSearch"].tap()
         XCTAssertTrue(app.staticTexts["主动搜索的 AI 漫画"].waitForExistence(timeout: 10))

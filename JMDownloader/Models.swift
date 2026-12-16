@@ -28,21 +28,38 @@ enum RecommendationSort: String, Codable, CaseIterable, Sendable {
 
 protocol ComicAPI: Sendable {
     func savedSession() async -> ServiceSession?
+    func preferredAPIHost() async -> String?
     func login(username: String, password: String) async throws
     func favorites() async throws -> [Comic]
     func favorites(progress: @escaping LibraryProgressHandler) async throws -> [Comic]
+    func searchBatch(_ query: ComicSearchQuery, page: Int) async throws -> ComicSearchBatch
     func search(_ query: String, page: Int) async throws -> [Comic]
     func searchTag(_ tag: String, page: Int) async throws -> [Comic]
     func searchTags(_ tags: [String], page: Int) async throws -> [Comic]
+    func authors(for comic: Comic) async throws -> [String]
+    func works(by author: String, page: Int) async throws -> ComicSearchBatch
     func recommendations(from favorites: [Comic]) async throws -> [Comic]
     func recommendations(from favorites: [Comic], sort: RecommendationSort) async throws -> [Comic]
     func recommendations(from favorites: [Comic], sort: RecommendationSort, preferredTags: [String], blacklist: [String]) async throws -> [Comic]
     func recommendations(from favorites: [Comic], sort: RecommendationSort, preferredTags: [String], blacklist: [String], progress: @escaping LibraryProgressHandler, results: @escaping LibraryResultsHandler) async throws -> [Comic]
     func manifest(for comic: Comic) async throws -> [PageAsset]
+    func downloadMetadata(for comic: Comic) async throws -> Comic
 }
 extension ComicAPI {
+    func downloadMetadata(for comic: Comic) async throws -> Comic { comic }
+    func preferredAPIHost() async -> String? { nil }
+    func authors(for comic: Comic) async throws -> [String] { [] }
+    func works(by author: String, page: Int) async throws -> ComicSearchBatch {
+        ComicSearchBatch(comics: [], hasMore: false)
+    }
+
+    func searchBatch(_ query: ComicSearchQuery, page: Int) async throws -> ComicSearchBatch {
+        let comics = try await query.results(using: self, page: page)
+        return ComicSearchBatch(comics: comics, hasMore: !comics.isEmpty)
+    }
+
     func searchTags(_ tags: [String], page: Int) async throws -> [Comic] {
-        guard let first = tags.first, tags.allSatisfy({ !$0.isEmpty }) else { throw JMError.message("请输入完整标签。") }
+        guard let first = tags.first, tags.allSatisfy({ !$0.isEmpty }) else { throw JMError.message(tr("请输入完整标签。")) }
         // The first exact tag supplies candidates; complete metadata must contain every tag.
         return try await searchTag(first, page: page).filter { comic in tags.allSatisfy { ComicSearchQuery.hasTag(comic, $0) } }
     }
@@ -86,6 +103,7 @@ struct Comic: Codable, Identifiable, Hashable, Sendable {
     var platform: ComicPlatform? = nil
     var coverURL: URL? = nil
     var tagsVerified: Bool? = nil
+    var needsDownloadMetadata: Bool? = nil
     var source: ComicPlatform { platform ?? .jmcomic }
     var reference: String { "\(source.label) \(id)" }
 }
@@ -107,14 +125,14 @@ enum JobState: String, Codable, Sendable {
     }
     var label: String {
         switch self {
-        case .queued: "等待下载"
-        case .preparing: "读取章节"
-        case .downloading: "下载中"
-        case .exporting: "生成 PDF"
-        case .paused: "已暂停"
-        case .completed: "已完成"
-        case .failed: "需要重试"
-        case .deleted: "已删除"
+        case .queued: tr("等待下载")
+        case .preparing: tr("读取章节")
+        case .downloading: tr("下载中")
+        case .exporting: tr("生成 PDF")
+        case .paused: tr("已暂停")
+        case .completed: tr("已完成")
+        case .failed: tr("需要重试")
+        case .deleted: tr("已删除")
         }
     }
 }
@@ -136,16 +154,24 @@ struct DownloadJob: Codable, Identifiable, Sendable {
     var message = ""
     var output: URL?
     var created = Date()
+    var downloadStartedAt: Date?
     var resumeAutomatically: Bool? = nil
     var renderedPages: Int? = nil
     var skippedPages: Set<Int>? = nil
     var exclusionApproved: Bool? = nil
+    var authorQueueAccount: String? = nil
+    var queueRank: Int?
+    var repairing: Bool?
+    var isInActiveBatch: Bool {
+        state.isRunning || (state == .paused && resumeAutomatically == true)
+    }
     var progress: Double { pages.isEmpty ? 0 : Double(finished.count) / Double(pages.count) }
     var exportProgress: Double { pages.isEmpty ? 0 : min(1, Double(renderedPages ?? 0) / Double(pages.count)) }
-    var displayProgress: Double { state == .exporting ? exportProgress : progress }
+    var displayProgress: Double { state == .completed ? 1 : (state == .exporting ? exportProgress : progress) }
     var progressLabel: String {
+        if state == .completed { return "100%" }
         if state == .exporting { return "\(min(99, Int(exportProgress * 100)))%" }
-        return pages.isEmpty ? comic.reference : "\(finished.count) / \(pages.count) 张"
+        return pages.isEmpty ? comic.reference : String(format: tr("%ld / %ld 张"), finished.count, pages.count)
     }
     var workUnits: Int64 {
         if state == .completed { return 1000 }
@@ -156,11 +182,12 @@ struct DownloadJob: Codable, Identifiable, Sendable {
 }
 
 struct Preferences: Codable, Equatable, Sendable {
-    static let defaultJMDomains = "www.cdnhjk.net,www.cdngwc.cc,www.cdngwc.net,www.cdngwc.club"
-    static let defaultImageDomain = "cdn-msp.jmapiproxy1.cc"
-    static let defaultPicaDomain = "picaapi.picacomic.com"
-    var domains = "www.cdnhjk.net,www.cdngwc.cc,www.cdngwc.net,www.cdngwc.club"
-    var imageDomain = "cdn-msp.jmapiproxy1.cc"
+    private static let previousJMDomains = "www.cdnhjk.net,www.cdngwc.cc,www.cdngwc.net,www.cdngwc.club"
+    static let defaultJMDomains = "www.cdngwc.net,www.cdngwc.club,www.cdnhjk.net,www.cdngwc.cc"
+    static let defaultImageDomain = "cdn-msp.jmapiproxy1.cc,cdn-msp.jmapiproxy2.cc,cdn-msp2.jmapiproxy2.cc,cdn-msp3.jmapiproxy2.cc"
+    static let defaultPicaDomain = "picaapi.picacomic.com,picaapi.go2778.com"
+    var domains = Self.defaultJMDomains
+    var imageDomain = Self.defaultImageDomain
     var proxyHost = ""
     var proxyPort = 7890
     var concurrency = 6
@@ -182,7 +209,25 @@ struct Preferences: Codable, Equatable, Sendable {
     var selectedPlatform: ComicPlatform? = nil
     var appearance: String? = nil
     var themeColor: String? = nil
-    var previewEnabled: Bool? = nil
+    var onlinePreviewEnabled: Bool? = nil
+    var downloadCodeEnabled: Bool? = nil
+    var advancedFilterEnabled: Bool? = nil
+    var pdfCollectionsEnabled: Bool? = nil
+    var thumbnailPreviewEnabled: Bool? = nil
+    var favoritesCategorized: Bool? = nil
+    var recommendationsCategorized: Bool? = nil
+    var comicBrightness: Int? = nil
+
+    var comicBrightnessLevel: Int { min(3, max(1, comicBrightness ?? 3)) }
+    var comicBrightnessMultiplier: Double { Self.comicBrightnessMultiplier(for: comicBrightnessLevel) }
+
+    static func comicBrightnessMultiplier(for level: Int) -> Double {
+        switch level {
+        case 1: 0.5
+        case 2: 0.7
+        default: 1
+        }
+    }
     @discardableResult mutating func restoreRootDirectoryDefault() -> Bool {
         guard rootDirectoryDefaultRestored != true else { return false }
         storageRootBookmark = nil; directoryBookmark = nil
@@ -190,9 +235,18 @@ struct Preferences: Codable, Equatable, Sendable {
         rootDirectoryDefaultRestored = true
         return true
     }
-    var effectiveJMDomains: String { domains.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.defaultJMDomains : domains }
-    var effectiveImageDomain: String { imageDomain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.defaultImageDomain : imageDomain }
-    var effectivePicaDomain: String { (picaDomain ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.defaultPicaDomain : picaDomain! }
+    var effectiveJMDomains: String {
+        let configured = domains.trimmingCharacters(in: .whitespacesAndNewlines)
+        return configured.isEmpty || configured == Self.previousJMDomains ? Self.defaultJMDomains : configured
+    }
+    var effectiveImageDomain: String {
+        let value = imageDomain.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty || value.lowercased() == "cdn-msp.jmapiproxy1.cc" ? Self.defaultImageDomain : value
+    }
+    var effectivePicaDomain: String {
+        let value = (picaDomain ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty || value.lowercased() == "picaapi.picacomic.com" ? Self.defaultPicaDomain : value
+    }
 }
 
 struct Library: Codable, Sendable {
@@ -204,6 +258,10 @@ struct Library: Codable, Sendable {
     var dislikedComicKeys: Set<String>? = nil
     var cachedRecommendations: [Comic]? = nil
     var cachedRecommendationOrder: RecommendationSort? = nil
+    var favoritesLoadedAt: Date? = nil
+    var recommendationsLoadedAt: Date? = nil
+    var savedAuthors: [String]? = nil
+    var subscriptions: [String: AuthorSubscription]? = nil
 }
 
 struct AppSnapshot: Codable, Sendable {
@@ -225,7 +283,7 @@ enum JMError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .message(let text): text
-        case .authenticationExpired: "登录会话已失效，请在账号设置中重新登录。"
+        case .authenticationExpired: tr("登录会话已失效，请在账号设置中重新登录。")
         }
     }
 }
@@ -233,7 +291,7 @@ enum JMError: LocalizedError {
 enum Validation {
     static func numericID(_ value: String) throws -> String {
         guard !value.isEmpty, value.allSatisfy({ $0.isASCII && $0.isNumber }) else {
-            throw JMError.message("接口返回了无效漫画 ID。")
+            throw JMError.message(tr("接口返回了无效漫画 ID。"))
         }
         return value
     }
@@ -245,11 +303,11 @@ enum Validation {
                   url.scheme == "https", let host = url.host, !host.isEmpty,
                   url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
                   url.path.isEmpty || url.path == "/", url.port == nil else {
-                throw JMError.message("API / 图片域名须为 HTTPS 主机，不含路径、端口或账号。")
+                throw JMError.message(tr("API / 图片域名须为 HTTPS 主机，不含路径、端口或账号。"))
             }
             return host
         }
-        guard !result.isEmpty else { throw JMError.message("请至少填写一个 API 域名。") }
+        guard !result.isEmpty else { throw JMError.message(tr("请至少填写一个 API 域名。")) }
         return result
     }
     static func safeName(_ title: String) -> String {

@@ -1,1 +1,1 @@
-<paths><external-files-path name="pdf" path="."/><files-path name="internal_pdf" path="pdf/"/></paths>
+<paths><cache-path name="qr" path="codes/"/><external-files-path name="pdf" path="."/><files-path name="internal_pdf" path="pdf/"/></paths>

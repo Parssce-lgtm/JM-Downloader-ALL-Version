@@ -47,7 +47,7 @@ enum DownloadStorage {
         try Task.checkCancellation()
         try file.write(contentsOf: buffer)
         count += buffer.count
-        guard count > 0 else { throw JMError.message("图片服务器返回空文件，请重试。") }
+        guard count > 0 else { throw JMError.message(tr("图片服务器返回空文件，请重试。")) }
         try file.synchronize()
         try file.close()
         keep = true

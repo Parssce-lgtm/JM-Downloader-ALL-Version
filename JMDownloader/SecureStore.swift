@@ -11,9 +11,9 @@ enum SecureStore {
         let status = SecItemUpdate(key as CFDictionary, values as CFDictionary)
         if status == errSecItemNotFound {
             guard SecItemAdd(key.merging(values) { _, b in b } as CFDictionary, nil) == errSecSuccess else {
-                throw JMError.message("无法保存到钥匙串。")
+                throw JMError.message(tr("无法保存到钥匙串。"))
             }
-        } else if status != errSecSuccess { throw JMError.message("无法更新钥匙串。") }
+        } else if status != errSecSuccess { throw JMError.message(tr("无法更新钥匙串。")) }
     }
     static func password(for username: String) -> String? {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,

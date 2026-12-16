@@ -9,7 +9,7 @@ enum JMCrypto {
         Insecure.MD5.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
     }
     static func decrypt(_ value: String, timestamp: String) throws -> Data {
-        guard let input = Data(base64Encoded: value) else { throw JMError.message("API 返回无效编码。") }
+        guard let input = Data(base64Encoded: value) else { throw JMError.message(tr("API 返回无效编码。")) }
         let key = Data(md5(timestamp + secret).utf8)
         var output = Data(count: input.count + kCCBlockSizeAES128)
         let capacity = output.count
@@ -24,7 +24,7 @@ enum JMCrypto {
                 }
             }
         }
-        guard status == kCCSuccess else { throw JMError.message("API 数据解密失败，可能需要更新协议。") }
+        guard status == kCCSuccess else { throw JMError.message(tr("API 数据解密失败，可能需要更新协议。")) }
         return output.prefix(count)
     }
     static func strips(chapterID: Int, filename: String, scrambleID: Int) -> Int {

@@ -4,10 +4,11 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "app.jmdownloader.android"
-        minSdk = 24
+        minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.8.0"
+        versionCode = 20000
+        versionName = "2.0.0"
+        buildConfigField("String", "BUILD_LABEL", "\"2.0.0\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -23,7 +24,11 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (System.getenv("RELEASE_STORE_FILE") != null) signingConfig = signingConfigs.getByName("release")
+            if (providers.gradleProperty("localPreview").orNull == "true") {
+                // Keep local preview builds installable alongside the signed application.
+                applicationIdSuffix = ".preview"
+                signingConfig = signingConfigs.getByName("debug")
+            } else if (System.getenv("RELEASE_STORE_FILE") != null) signingConfig = signingConfigs.getByName("release")
         }
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -44,6 +49,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("com.google.zxing:core:3.5.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.ibm.icu:icu4j:76.1")

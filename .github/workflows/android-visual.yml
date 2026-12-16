@@ -21,7 +21,7 @@ jobs:
           java-version: '17'
       - uses: actions/download-artifact@v4
         with:
-          name: Android-1.8.0
+          name: Android-2.0.0
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
           path: android-build
@@ -32,13 +32,13 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 31
+          api-level: 34
           arch: x86_64
           target: default
           profile: pixel_2
           disable-animations: true
           script: |
-            adb install android-build/outputs/apk/release/app-release.apk
+            adb install -g android-build/outputs/apk/release/app-release.apk
             adb shell am start -W -n app.jmdownloader.android/.MainActivity
             sleep 4
             adb shell uiautomator dump /sdcard/window.xml

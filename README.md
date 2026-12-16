@@ -1,9 +1,9 @@
 # JM-Downloader ALL Version
 
-JMComic / PicACG 漫画下载工具，iOS 与 Android 为独立原生应用，当前版本统一为 **1.8.0**。源码采用 MIT License。
+JMComic / PicACG 漫画下载工具，iOS 与 Android 为独立原生应用，当前版本为 **[2.0.0 · 重大更新](https://github.com/Parssce-lgtm/JM-Downloader-ALL-Version/releases/tag/v2.0.0)**。源码采用 MIT License。
 
 - **iOS**：最低 iOS 16；SwiftUI 原生 Picker、分页、导航与按钮。iOS 16–18 使用传统界面，iOS 26 及以上由系统呈现液态玻璃。
-- **Android**：最低 Android 7.0（API 24）；Jetpack Compose Material 3。Android 12 及以上支持 Material You 动态配色，旧系统使用 Material 3 默认配色。
+- **Android**：最低 Android 10（API 29），采用 Android 14 风格的 Jetpack Compose Material 3 界面。Android 12 及以上支持 Material You 动态配色，旧系统使用 Material 3 默认配色。
 - 两个平台均支持 JM/PicACG 登录、收藏、标签推荐、搜索、下载、图片解扰与 PDF 合成；账号、平台、收藏标签缓存和下载队列独立保存。
 
 ## 下载与安装
@@ -23,11 +23,18 @@ JMComic / PicACG 漫画下载工具，iOS 与 Android 为独立原生应用，�
 
 ## PDF 预览
 
-默认隐藏，在 **设置 → 开发者功能 → 预览** 开启，入口位于顶部最左侧。开发者功能在主题、缓存设置下方、关于上方单独显示。
+iOS 的 PDF 预览常驻顶部最左侧，Android 的 PDF 预览位于底部导航栏最左侧。
 
-PDF 直接放入软件文件根目录，不需要新建文件夹。iOS：文件 App → 我的 iPhone → JM downloader；Android：应用外部文件根目录，具体路径在“缓存与文件”显示。新版 Android 可使用预览页“更多 → 导入 PDF”通过系统文件选择器复制到根目录。
+PDF 直接放入软件文件根目录，不需要新建文件夹。iOS：文件 App → 我的 iPhone → JM downloader；Android：应用外部文件根目录，具体路径在“缓存与下载目录”显示。新版 Android 可使用预览页“更多 → 导入 PDF”通过系统文件选择器复制到根目录。
 
 支持按下载时间、页数、文件大小排序，按漫画名、JM 号以及 `#完整标签` 搜索。外部导入 PDF 没有标签元数据时无法按标签搜索；应用导出的文件可关联已保存的漫画资料。阅读页面按需渲染。
+
+### 书库与数据管理
+
+- PDF 页顶部提供继续阅读。第 3 页起记录，剩余不超过 5 页视为读完。阅读页可添加书签、定位页码、切换阅读方向及调整画面。
+- “更多 → 书库管理”提供智能分组、统计、去重、补全信息和回收站。高级筛选与漫画合集可在开发者功能中单独开启。
+- 进入作者页收藏或订阅作者，在“漫画收藏 → 收藏夹 → 已收藏的作者”中切换。下载通知可隐藏书名和封面。
+- “设置 → 数据管理”支持导入、导出和文件夹合并。登录凭据及 PDF 原件不参与同步。私密合集仅在应用内隐藏文件，不对原件加密。
 
 ## 构建
 
@@ -50,9 +57,9 @@ bash gradlew testDebugUnitTest lintRelease assembleRelease
 
 发布签名使用 `RELEASE_STORE_FILE`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS` 环境变量；仓库不包含私钥、证书密码或用户登录信息。没有签名配置时本地 Release 输出为未签名 APK。GitHub Actions 使用加密 Secrets 生成签名 APK。
 
-工作流 `Build 1.8 iOS and Android` 构建两个平台，仅测试 Android：JVM 单元测试、Lint、Android 7/API 24 与 Android 12/API 31 设备检查；iOS 本轮只编译，不重复运行测试。
+工作流 `Build iOS and Android` 包含下载码协议验证，以及 Android 10（API 29）和 Android 14（API 34）模拟器检查。运行 `bash gradlew -PlocalPreview=true :app:assembleRelease` 可使用调试签名构建独立包名的预览版。预览版可与正式版并存，数据相互隔离。
 
-发布验证记录：[1.8.0 构建与 Android 检查](https://github.com/Parssce-lgtm/JM-Downloader-ALL-Version/actions/runs/38808618062)。真实账号和 iOS 新增预览功能的真机操作未单独实测。
+历史验证记录见 [1.8.0 构建与 Android 检查](https://github.com/Parssce-lgtm/JM-Downloader-ALL-Version/actions/runs/38808618062)。
 
 ## 注意事项
 
@@ -61,6 +68,13 @@ bash gradlew testDebugUnitTest lintRelease assembleRelease
 Android 下载使用前台服务和通知，应用被强行停止或系统限制执行时，可重新打开并继续任务。Android 15 的前台数据同步时间限制同样适用；未完成任务保留图片缓存。登录会话通过 AndroidKeyStore 加密保存，密码不写入本地快照。iOS 后台行为仍由系统调度。
 
 ## 更新记录
+
+### 2.0.0 · 重大更新
+
+- 新增继续阅读、阅读历史、页码定位和书签，支持沉浸式阅读、自动滚动和横屏双页。
+- 支持作者订阅、阅读统计、漫画合集、高级筛选、回收站、重复文件检查和隐私保护。
+- 新增下载队列排序、缺页修复、二维码下载码、书库备份与文件夹同步。
+- Android 改用底部导航和 Material 3 动态配色，系统最低版本为 Android 10。两端均提供五种界面语言。
 
 ### 1.8.0 / iOS Build 25
 

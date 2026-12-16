@@ -12,7 +12,7 @@ final class WorkflowTests: XCTestCase {
             job.created = Date(timeIntervalSince1970: Double(100 - index))
             return job
         }
-        store.jobs.append(DownloadJob(owner: "other", comic: Comic(id: "other", title: "other"), state: .downloading))
+        store.jobs.append(DownloadJob(owner: "other", comic: Comic(id: "other", title: "other"), state: .completed))
         XCTAssertEqual(store.visibleJobs.map(\.comic.id), ["3", "4", "2", "1", "0", "5"])
         store.jobs[3].state = .exporting
         XCTAssertEqual(store.visibleJobs.map(\.comic.id), ["4", "2", "3", "1", "0", "5"])
@@ -129,7 +129,7 @@ final class WorkflowTests: XCTestCase {
         XCTAssertEqual(store.visibleJobs.first?.state, .downloading)
         store.pauseAll()
         XCTAssertEqual(store.jobs[4].state, .paused)
-        XCTAssertEqual(store.jobs.last?.state, .downloading)
+        XCTAssertEqual(store.jobs.last?.state, .paused)
         store.startAll()
         XCTAssertEqual(store.jobs[1].state, .queued)
         XCTAssertEqual(store.jobs[3].state, .queued)

@@ -2,15 +2,8 @@ import SwiftUI
 import UIKit
 
 extension Preferences {
-    var accent: Color {
-        switch themeColor ?? "橙" {
-        case "蓝": .blue
-        case "黑 / 白": Color(uiColor: .label)
-        case "粉": .pink
-        case "绿": .green
-        default: .orange
-        }
-    }
+    // Keep decoding legacy themeColor values, but never apply their old accent.
+    var accent: Color { Color(uiColor: .label) }
     var colorScheme: ColorScheme? {
         switch appearance ?? "跟随系统" {
         case "浅色": .light
@@ -22,69 +15,90 @@ extension Preferences {
 
 struct ThemeSettingsView: View {
     @ObservedObject var store: AppStore
-    @State private var currentIcon = UIApplication.shared.alternateIconName
-    @State private var changingIcon = false
-    private let icons: [(String, String?)] = [("经典书页", nil), ("蓝色书签", "IconBlue"), ("黑白书架", "IconMono"), ("粉色星光", "IconPink"), ("绿色叶页", "IconGreen")]
+    @AppStorage(AppLanguage.key) private var language = AppLanguage.simplified.rawValue
+    @State private var pendingAppearance: Task<Void, Never>?
+    @State private var draftAppearance: Int?
+    @AppStorage("continueVisible") private var showRecent = true
+    @AppStorage("randomVisible") private var showRandom = true
+    @AppStorage("insightsVisible") private var showInsights = true
+    @AppStorage("statisticsVisible") private var showStats = true
+    private let modes = ["跟随系统", "浅色", "深色"]
+
     var body: some View {
         Form {
-            Section("外观") {
-                Picker("显示模式", selection: Binding(get: { store.preferences.appearance ?? "跟随系统" }, set: {
-                    var value = store.preferences; value.appearance = $0; store.savePreferences(value)
-                })) {
-                    ForEach(["跟随系统", "浅色", "深色"], id: \.self) { Text($0).tag($0) }
-                }.pickerStyle(.segmented)
-            }
-            Section("主题颜色") {
-                ForEach(["蓝", "黑 / 白", "橙", "粉", "绿"], id: \.self) { name in
-                    Button {
-                        var value = store.preferences; value.themeColor = name; store.savePreferences(value)
-                    } label: {
-                        HStack {
-                            Circle().fill(color(name)).frame(width: 22, height: 22)
-                            Text(name).foregroundStyle(Color.primary)
-                            Spacer()
-                            if (store.preferences.themeColor ?? "橙") == name { Image(systemName: "checkmark").foregroundStyle(store.preferences.accent) }
-                        }.contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                        .accessibilityIdentifier("theme-" + name)
-                        .accessibilityValue((store.preferences.themeColor ?? "橙") == name ? "已选择" : "未选择")
+            Section(tr("外观")) {
+                AppearanceControl(selection: draftAppearance ?? currentAppearance,
+                    onInteractionBegan: { pendingAppearance?.cancel() },
+                    onInteractionCancelled: { applyAppearance(draftAppearance ?? currentAppearance) }) { index in
+                    draftAppearance = index
+                    applyAppearance(index)
                 }
             }
             Section {
-                ForEach(icons, id: \.0) { title, name in
-                    Button {
-                        guard !changingIcon, currentIcon != name else { return }; changingIcon = true
-                        let previous = currentIcon
-                        currentIcon = name
-                        UIApplication.shared.setAlternateIconName(name) { error in
-                            Task { @MainActor in
-                                changingIcon = false
-                                if let error { currentIcon = previous; store.report(error) }
-                                else { currentIcon = name }
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 14) {
-                            Image("Preview" + (name ?? "AppIcon")).resizable().frame(width: 48, height: 48)
-                                .clipShape(RoundedRectangle(cornerRadius: 11))
-                            Text(title).foregroundStyle(Color.primary)
-                            Spacer()
-                            if currentIcon == name { Image(systemName: "checkmark").foregroundStyle(store.preferences.accent) }
-                        }.padding(.vertical, 4).contentShape(Rectangle())
-                    }.buttonStyle(.plain).disabled(changingIcon || !UIApplication.shared.supportsAlternateIcons)
-                        .accessibilityIdentifier("icon-" + (name ?? "AppIcon"))
-                        .accessibilityValue(currentIcon == name ? "已选择" : "未选择")
-                }
-            } header: { Text("App 图标") } footer: { Text("保留经典图标，新增四款。选择后由 iOS 更换主屏幕图标。") }
-            Section("效果预览") {
-                Label("JM downloader", systemImage: "books.vertical.fill").foregroundStyle(store.preferences.accent)
-                ProgressView(value: 0.65).tint(store.preferences.accent)
-                Text("收藏、选择标记与下载进度同步使用所选主题色。")
-                    .font(.caption).foregroundStyle(.secondary)
+                Picker(tr("语言"), selection: $language) {
+                    ForEach(AppLanguage.allCases, id: \.rawValue) { option in
+                        Text(verbatim: option.nativeName).tag(option.rawValue)
+                    }
+                }.pickerStyle(.menu).accessibilityIdentifier("interfaceLanguage")
             }
-        }.navigationTitle("主题设置").navigationBarTitleDisplayMode(.inline)
-            .toolbarColorScheme(store.preferences.colorScheme, for: .navigationBar)
-            .tint(store.preferences.accent)
+            Section(tr("PDF 预览")) {
+                Toggle(tr("继续阅读"), isOn: $showRecent)
+                Toggle(tr("随机阅读"), isOn: $showRandom)
+                Toggle(tr("智能分组"), isOn: $showInsights)
+                Toggle(tr("阅读统计"), isOn: $showStats)
+            }.settingsSwitchTint()
+        }.navigationTitle(tr("个性化")).navigationBarTitleDisplayMode(.inline)
+            .tint(.primary)
     }
-    private func color(_ name: String) -> Color { var value = Preferences(); value.themeColor = name; return value.accent }
+
+    private var currentAppearance: Int { modes.firstIndex(of: store.preferences.appearance ?? "跟随系统") ?? 0 }
+    private func applyAppearance(_ index: Int) {
+        guard modes.indices.contains(index) else { return }
+        pendingAppearance?.cancel()
+        pendingAppearance = Task { @MainActor in
+            // Changing traits while the native pressed lens is settling interrupts
+            // its optical transition. A new touch cancels this pending commit.
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            var value = store.preferences
+            guard value.appearance != modes[index] else { return }
+            value.appearance = modes[index]
+            store.savePreferences(value)
+        }
+    }
+}
+
+private struct AppearanceControl: UIViewRepresentable {
+    @Environment(\.locale) private var locale
+    let selection: Int
+    let onInteractionBegan: () -> Void
+    let onInteractionCancelled: () -> Void
+    let onSelection: (Int) -> Void
+    func makeUIView(context: Context) -> TrackingSegmentedControl {
+        let control = TrackingSegmentedControl(frame: .zero)
+        for (index, title) in ["跟随系统", "浅色", "深色"].enumerated() {
+            control.insertSegment(withTitle: tr(title), at: index, animated: false)
+        }
+        control.accessibilityIdentifier = "appearanceControl"
+        control.accessibilityLabel = tr("显示模式")
+        control.displaySelection(selection)
+        control.selectionCommitted = onSelection
+        control.interactionBegan = onInteractionBegan
+        control.interactionCancelled = onInteractionCancelled
+        return control
+    }
+    func updateUIView(_ control: TrackingSegmentedControl, context: Context) {
+        let selected = AppLanguage(rawValue: locale.identifier) ?? AppLanguage.current
+        for (index, key) in ["跟随系统", "浅色", "深色"].enumerated() {
+            let title = selected.translated(key)
+            if control.titleForSegment(at: index) != title { control.setTitle(title, forSegmentAt: index) }
+        }
+        control.accessibilityLabel = tr("显示模式")
+        control.selectionCommitted = onSelection
+        control.interactionBegan = onInteractionBegan
+        control.interactionCancelled = onInteractionCancelled
+        control.displaySelection(selection)
+    }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: TrackingSegmentedControl, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? uiView.intrinsicContentSize.width, height: uiView.intrinsicContentSize.height)
+    }
 }

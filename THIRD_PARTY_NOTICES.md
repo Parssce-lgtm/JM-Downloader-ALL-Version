@@ -39,6 +39,7 @@ Recommendation scoring and tag filtering are project-specific logic; no personal
 - AndroidX / Jetpack Compose: Apache License 2.0, Google and Android Open Source Project contributors.
 - Kotlin / kotlinx.coroutines: Apache License 2.0, JetBrains contributors.
 - OkHttp: Apache License 2.0, Square contributors.
+- ZXing Core 3.5.3 (https://github.com/zxing/zxing), Apache License 2.0, ZXing authors.
 - Coil: Apache License 2.0, Coil contributors.
 - PDFBox-Android / Apache PDFBox / FontBox: Apache License 2.0, Tom Roush and Apache Software Foundation contributors.
 - ICU4J 76.1: Unicode/ICU license, Unicode, Inc. and contributors.

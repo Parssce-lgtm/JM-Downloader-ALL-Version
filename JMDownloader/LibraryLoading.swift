@@ -1,7 +1,23 @@
 import Foundation
 
 struct LibraryLoadProgress: Sendable, Equatable {
-    var stage: String
+    private let stageKey: String
+    private let resultCount: Int?
+    var stage: String { localizedStage(in: .current) }
+
+    init(stage: String, fraction: Double = 0, completed: Int = 0, total: Int = 0, resultCount: Int? = nil) {
+        stageKey = stage
+        self.fraction = fraction
+        self.completed = completed
+        self.total = total
+        self.resultCount = resultCount
+    }
+
+    func localizedStage(in language: AppLanguage) -> String {
+        let format = language.translated(stageKey)
+        guard let resultCount else { return format }
+        return String(format: format, resultCount)
+    }
     var fraction: Double = 0
     var completed: Int = 0
     var total: Int = 0
